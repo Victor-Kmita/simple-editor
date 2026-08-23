@@ -1,0 +1,16 @@
+html, body { height: 100%; margin: 0; font-family: -apple-system, system-ui, sans-serif; }
+#toolbar {
+  display: flex; align-items: center; gap: 12px;
+  padding: 8px 16px; border-bottom: 1px solid #ddd; background: #fafafa;
+}
+#filename { font-weight: 600; }
+#status { color: #666; font-size: 0.9em; flex: 1; }
+#save-btn { padding: 6px 16px; cursor: pointer; }
+#save-btn:disabled { cursor: default; opacity: 0.5; }
+#panes {
+  display: flex; height: calc(100vh - 45px);
+}
+#editor-pane, #preview-pane { flex: 1; overflow: auto; }
+#editor-pane { border-right: 1px solid #ddd; }
+#preview-pane { padding: 16px 24px; }
+.cm-editor { height: 100%; }

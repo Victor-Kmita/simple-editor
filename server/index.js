@@ -1,0 +1,118 @@
+import 'dotenv/config';
+import express from 'express';
+import session from 'express-session';
+import path from 'node:path';
+import {
+  createOAuthClient,
+  buildAuthUrl,
+  exchangeCodeForTokens,
+  getAuthorizedClient,
+} from './auth.js';
+import { getFileMeta, assertEditableMarkdown, getFileContent, updateFileContent } from './drive.js';
+
+const app = express();
+const PORT = process.env.PORT || 8787;
+
+app.use(express.json({ limit: '10mb' }));
+app.use(
+  session({
+    secret: process.env.SESSION_SECRET,
+    resave: false,
+    saveUninitialized: false,
+    cookie: { httpOnly: true, sameSite: 'lax', secure: process.env.APP_BASE_URL?.startsWith('https') },
+  })
+);
+
+function requireAuth(req, res, next) {
+  if (!req.session.userId) {
+    return res.redirect(`/auth/login?next=${encodeURIComponent(req.originalUrl)}`);
+  }
+  next();
+}
+
+// --- Auth ---
+
+app.get('/auth/login', (req, res) => {
+  const oauth2Client = createOAuthClient();
+  const next = typeof req.query.next === 'string' ? req.query.next : '/';
+  const url = buildAuthUrl(oauth2Client, next);
+  res.redirect(url);
+});
+
+app.get('/auth/callback', async (req, res) => {
+  const { code, state } = req.query;
+  if (!code) return res.status(400).send('Missing authorization code');
+
+  try {
+    const oauth2Client = createOAuthClient();
+    const userinfo = await exchangeCodeForTokens(oauth2Client, code);
+    req.session.userId = userinfo.id;
+    res.redirect(typeof state === 'string' && state ? state : '/');
+  } catch (err) {
+    console.error('OAuth callback failed', err);
+    res.status(500).send('Authorization failed, see server logs.');
+  }
+});
+
+app.get('/auth/logout', (req, res) => {
+  req.session.destroy(() => res.redirect('/'));
+});
+
+// --- Drive "Open with" entry point ---
+// Google redirects here with ?state={"ids":["<fileId>"],"action":"open","userId":"..."}
+// https://developers.google.com/workspace/drive/api/guides/open
+
+app.get('/open', requireAuth, async (req, res) => {
+  let fileId;
+  try {
+    const state = JSON.parse(req.query.state);
+    fileId = state.ids && state.ids[0];
+  } catch {
+    fileId = req.query.fileId;
+  }
+
+  if (!fileId) return res.status(400).send('No file id provided');
+  res.redirect(`/editor.html?fileId=${encodeURIComponent(fileId)}`);
+});
+
+// --- File API used by the editor frontend ---
+
+app.get('/api/file/:id', requireAuth, async (req, res) => {
+  try {
+    const oauth2Client = await getAuthorizedClient(req.session.userId);
+    const meta = await getFileMeta(oauth2Client, req.params.id);
+    await assertEditableMarkdown(meta);
+    const content = await getFileContent(oauth2Client, req.params.id);
+    res.json({ id: meta.id, name: meta.name, mimeType: meta.mimeType, modifiedTime: meta.modifiedTime, content });
+  } catch (err) {
+    console.error('failed to load file', err);
+    res.status(err.code === 404 ? 404 : 400).json({ error: err.message });
+  }
+});
+
+app.put('/api/file/:id', requireAuth, async (req, res) => {
+  const { content } = req.body;
+  if (typeof content !== 'string') return res.status(400).json({ error: 'content must be a string' });
+
+  try {
+    const oauth2Client = await getAuthorizedClient(req.session.userId);
+    const meta = await getFileMeta(oauth2Client, req.params.id);
+    await assertEditableMarkdown(meta);
+    await updateFileContent(oauth2Client, req.params.id, content);
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('failed to save file', err);
+    res.status(400).json({ error: err.message });
+  }
+});
+
+// --- Static frontend ---
+app.use(express.static(path.join(process.cwd(), 'public')));
+
+app.get('/', (req, res) => {
+  res.send('md-drive-editor is running. Open a .md file from Google Drive with this app to use it.');
+});
+
+app.listen(PORT, () => {
+  console.log(`md-drive-editor listening on :${PORT}`);
+});

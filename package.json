@@ -1,0 +1,29 @@
+{
+  "name": "md-drive-editor",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Self-hosted Google Drive UI integration for viewing and editing .md files without conversion to Google Docs",
+  "type": "module",
+  "scripts": {
+    "build": "node esbuild.config.js",
+    "start": "node server/index.js",
+    "dev": "node esbuild.config.js --watch & node server/index.js"
+  },
+  "dependencies": {
+    "@codemirror/commands": "^6.7.1",
+    "@codemirror/lang-markdown": "^6.2.5",
+    "@codemirror/language-data": "^6.5.1",
+    "@codemirror/state": "^6.4.1",
+    "@codemirror/view": "^6.34.1",
+    "codemirror": "^6.0.1",
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "express-session": "^1.18.0",
+    "google-auth-library": "^11.0.2",
+    "googleapis": "^176.0.0",
+    "markdown-it": "^14.1.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.23.1"
+  }
+}
