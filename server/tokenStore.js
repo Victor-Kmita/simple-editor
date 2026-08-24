@@ -1,31 +1,15 @@
-import fs from 'node:fs/promises';
-import path from 'node:path';
+import { Firestore } from '@google-cloud/firestore';
 
-const DATA_DIR = path.join(process.cwd(), 'data');
-const STORE_FILE = path.join(DATA_DIR, 'tokens.json');
-
-async function readAll() {
-  try {
-    const raw = await fs.readFile(STORE_FILE, 'utf8');
-    return JSON.parse(raw);
-  } catch (err) {
-    if (err.code === 'ENOENT') return {};
-    throw err;
-  }
-}
-
-async function writeAll(data) {
-  await fs.mkdir(DATA_DIR, { recursive: true });
-  await fs.writeFile(STORE_FILE, JSON.stringify(data, null, 2), { mode: 0o600 });
-}
+const firestore = new Firestore();
+const COLLECTION = 'oauth_tokens';
 
 export async function saveTokens(userId, tokens) {
-  const all = await readAll();
-  all[userId] = { ...(all[userId] || {}), ...tokens };
-  await writeAll(all);
+  const ref = firestore.collection(COLLECTION).doc(userId);
+  await ref.set(tokens, { merge: true });
 }
 
 export async function loadTokens(userId) {
-  const all = await readAll();
-  return all[userId] || null;
+  const ref = firestore.collection(COLLECTION).doc(userId);
+  const snap = await ref.get();
+  return snap.exists ? snap.data() : null;
 }

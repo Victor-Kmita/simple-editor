@@ -1,11 +1,12 @@
 # md-drive-editor
 
-Версія: 2 (2026-08-24)
+Версія: 3 (2026-08-24)
 
-Self-hosted Google Workspace Drive UI integration for viewing and editing `.md`
-files without conversion to Google Docs. Open source frontend (CodeMirror 6,
-markdown-it), Node/Express backend, no third-party cloud dependency besides
-Google Workspace itself.
+Google Workspace Drive UI integration for viewing and editing `.md` files
+without conversion to Google Docs. Open source frontend (CodeMirror 6,
+markdown-it), Node/Express backend. Hosted entirely on Google Cloud (Cloud
+Run) rather than third-party infrastructure, so data and hosting stay inside
+one provider's perimeter instead of adding another company with access to it.
 
 ## How it works
 
@@ -26,51 +27,64 @@ Google Workspace itself.
   point), `/api/file/:id` (GET/PUT raw content).
 - `public/` — CodeMirror 6 markdown editor + live preview, bundled locally
   with esbuild (no CDN at runtime).
-- `data/tokens.json` — simple file-based store for OAuth tokens per user.
-  Fine for small/internal deployments; swap for a real DB if you need
-  multi-instance or high concurrency.
-- `Dockerfile` / `docker-compose.yml` — packaging for self-hosting.
+- `server/tokenStore.js` — OAuth tokens in Firestore (`oauth_tokens`
+  collection), not a local file: Cloud Run containers are stateless and can
+  run multiple instances, so a local JSON file would not survive a restart or
+  be shared across instances.
+- `Dockerfile` — used by Cloud Run's `--source` deploy (Cloud Build builds it
+  automatically, no manual image push needed).
 
 Not built (out of scope of the original ask, flag if you want them):
 creating new files from the app, multi-file batch open, real-time
 collaborative editing, offline/conflict handling on concurrent edits.
 
-## Google Cloud Console setup: done
+## Where things live (Google Cloud)
 
-Project `md-editor-506510` under the flyhub.ltd Workspace (`victor.kmita@flyhub.ltd`).
-Console links there need `&authuser=2`.
+Project `md-editor-506510`, org `flyhub.ltd`, region `europe-west1`. Console
+links need `&authuser=2` for this account.
 
-- Google Drive API: enabled.
-- Google Workspace Marketplace SDK API: enabled.
-- OAuth consent screen: Internal, scope `.../auth/drive.file` added.
-- OAuth client `FlyHub-MD-editor` (Web application), client ID/secret in `.env`
-  and in `data/oauth-client.json` (gitignored). Authorised redirect URI:
-  `https://md.flyhub.ltd/auth/callback`.
-- Marketplace SDK → App configuration: saved as draft. **App visibility is
-  Private + Unlisted, locked in permanently** (Google does not allow changing
-  this after the first save). Individual + admin install. Developer info:
-  Victor Kmita / https://flyhub.ltd / victor.kmita@flyhub.ltd.
-- Drive UI integration (Google Drive API → Drive UI integration tab):
-  Open URL `https://md.flyhub.ltd/open`, default MIME type `text/markdown`
-  (`.md`), secondary `text/plain` (`.txt`), auto-consent redirect wired to the
-  OAuth client above. Application icon is a **flat placeholder PNG**
-  (`data/assets/icon-*.png`), replace with real branding whenever convenient,
-  it's a cosmetic-only field.
-- **Not done, skipped on purpose**: Marketplace *Store listing* (category,
-  card banner, screenshots). That's for browsing/installing from the public
-  or org-wide Marketplace catalog; a Private+Unlisted app installs via direct
-  URL without it. Only worth doing later if you want the app discoverable in
-  the org's Marketplace UI instead of a bookmarked link.
+- **Cloud Run** service `md-drive-editor`: `https://md-drive-editor-930225923455.europe-west1.run.app`,
+  mapped to `https://md.flyhub.ltd` via a Cloud Run domain mapping (CNAME
+  `md` → `ghs.googlehosted.com.` at the DNS host, CityHost.ua). Runs under a
+  dedicated service account `md-drive-editor-run@md-editor-506510.iam.gserviceaccount.com`
+  with only `roles/datastore.user` and Secret Manager accessor on the two
+  secrets below, not the broad default compute service account.
+- **Firestore** (Native mode, `europe-west1`): OAuth token storage.
+- **Secret Manager**: `google-client-secret`, `session-secret`. Referenced by
+  the Cloud Run service via `--set-secrets`, never stored as plain env vars.
+- **OAuth consent screen**: Internal, scope `.../auth/drive.file`.
+- **OAuth client** `FlyHub-MD-editor` (Web application). Authorised redirect
+  URI: `https://md.flyhub.ltd/auth/callback`. Client ID/secret also in
+  `data/oauth-client.json` locally (gitignored).
+- **Marketplace SDK → App configuration**: saved as draft, **App visibility
+  is Private + Unlisted, locked in permanently** (Google does not allow
+  changing this after the first save). Drive UI integration: Open URL
+  `https://md.flyhub.ltd/open`, MIME types `text/markdown`/`text/plain`,
+  extensions `md`/`txt`. Application icon is a flat placeholder PNG
+  (`data/assets/icon-*.png`), replace with real branding whenever convenient.
+  Marketplace *Store listing* (category, card banner, screenshots) was
+  skipped on purpose, that's only needed for browsing/installing from the
+  Marketplace catalog UI; a Private+Unlisted app installs via direct URL
+  without it.
 
-## What's left
+### Org policy override (read before touching IAM here)
 
-1. Deploy the app so `https://md.flyhub.ltd` actually resolves and serves it
-   (Docker on nexus + Caddy vhost + DNS record + TLS). Nothing above works
-   end-to-end until this exists, Google's redirect URI and Open URL both
-   point at it already.
-2. First real OAuth login end-to-end test: open a `.md` file in Drive with
-   "Open with → MD-editor", confirm the consent screen, confirm save
-   round-trips without changing the file's mimeType.
+`flyhub.ltd`'s default Google Workspace org policy
+(`constraints/iam.allowedPolicyMemberDomains`, Domain Restricted Sharing)
+blocks granting `allUsers`/`allAuthenticatedUsers` IAM access anywhere in the
+organisation. Cloud Run's `run.invoker` needs `allUsers` for the Drive "Open
+with" flow and OAuth callback to work (real users hit these URLs straight
+from their browser, with no Cloud Run IAM identity token). This override is
+scoped to **this project only**:
+
+```
+gcloud org-policies set-policy <policy-yaml with allowAll:true> --project=md-editor-506510
+```
+
+The rest of the organisation keeps the default protection. Inside this
+project, though, the guardrail is gone: if another resource gets added here
+later, nothing stops it from being made public by accident the same way.
+Keep this project scoped to just this app.
 
 ## Running locally
 
@@ -81,14 +95,32 @@ npm run build
 npm start
 ```
 
-## Deploying (self-hosted, e.g. nexus)
+Firestore access locally needs Application Default Credentials:
+`gcloud auth application-default login`.
+
+## Deploying / redeploying
 
 ```bash
-docker compose up -d --build
+gcloud run deploy md-drive-editor \
+  --project=md-editor-506510 \
+  --region=europe-west1 \
+  --source=. \
+  --service-account=md-drive-editor-run@md-editor-506510.iam.gserviceaccount.com \
+  --set-env-vars="GOOGLE_CLIENT_ID=930225923455-bvn0bk8pbhdtn8dljqcan3tkq129g5ad.apps.googleusercontent.com,GOOGLE_REDIRECT_URI=https://md.flyhub.ltd/auth/callback,APP_BASE_URL=https://md.flyhub.ltd" \
+  --set-secrets="GOOGLE_CLIENT_SECRET=google-client-secret:latest,SESSION_SECRET=session-secret:latest" \
+  --allow-unauthenticated
 ```
 
-Put it behind your reverse proxy (Caddy) with a real TLS domain, and point
-`APP_BASE_URL` / `GOOGLE_REDIRECT_URI` at that domain.
+Cloud Build needs the default compute service account
+(`930225923455-compute@developer.gserviceaccount.com`) to have
+`roles/storage.objectViewer`, `roles/logging.logWriter` and
+`roles/artifactregistry.writer` on the project, newly created GCP projects
+don't grant these by default any more. Already set up here; only relevant if
+recreating the project from scratch.
 
-Note: `docker compose` was not build-tested here, this machine has no Docker
-installed. Test the image on the actual deployment host before relying on it.
+## What's left
+
+First real end-to-end test once DNS/TLS for `md.flyhub.ltd` finish
+propagating: open a `.md` file in Drive with "Open with → MD-editor",
+confirm the consent screen, confirm save round-trips without changing the
+file's mimeType.
