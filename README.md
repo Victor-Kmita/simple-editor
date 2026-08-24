@@ -1,6 +1,6 @@
 # md-drive-editor
 
-Версія: 1 (2026-08-23)
+Версія: 2 (2026-08-24)
 
 Self-hosted Google Workspace Drive UI integration for viewing and editing `.md`
 files without conversion to Google Docs. Open source frontend (CodeMirror 6,
@@ -35,30 +35,42 @@ Not built (out of scope of the original ask, flag if you want them):
 creating new files from the app, multi-file batch open, real-time
 collaborative editing, offline/conflict handling on concurrent edits.
 
-## What still needs your hands (Google Cloud Console, browser-only)
+## Google Cloud Console setup: done
 
-These steps can't be automated from here, Google requires interactive
-consent in a browser tied to your account:
+Project `md-editor-506510` under the flyhub.ltd Workspace (`victor.kmita@flyhub.ltd`).
+Console links there need `&authuser=2`.
 
-1. **Google Cloud project**: create one (or reuse an existing internal one)
-   at https://console.cloud.google.com/.
-2. **Enable the Google Drive API** for that project (APIs & Services →
-   Library → Google Drive API → Enable).
-3. **OAuth consent screen**: configure as **Internal** (restricts install to
-   your Workspace domain, no Google review/verification needed). Add scope
-   `.../auth/drive.file`.
-4. **OAuth client ID**: APIs & Services → Credentials → Create Credentials →
-   OAuth client ID → Web application. Add an authorized redirect URI matching
-   `GOOGLE_REDIRECT_URI` in `.env` (e.g. `https://md.your-domain/auth/callback`).
-   Copy the client ID/secret into `.env`.
-5. **Workspace Marketplace SDK → App Configuration → Drive UI Integration**:
-   enable it, add a MIME type entry for `text/markdown` (and `text/plain` if
-   you want plain `.txt` too), set the **Open URL** to
-   `https://md.your-domain/open`, add an icon. Keep the app **unlisted/private**
-   to the organization, no public Marketplace listing needed.
-6. Decide where the app is reachable from (a domain + TLS, e.g. behind Caddy
-   on nexus) — Google's OAuth redirect requires `https://` for anything other
-   than `localhost`.
+- Google Drive API: enabled.
+- Google Workspace Marketplace SDK API: enabled.
+- OAuth consent screen: Internal, scope `.../auth/drive.file` added.
+- OAuth client `FlyHub-MD-editor` (Web application), client ID/secret in `.env`
+  and in `data/oauth-client.json` (gitignored). Authorised redirect URI:
+  `https://md.flyhub.ltd/auth/callback`.
+- Marketplace SDK → App configuration: saved as draft. **App visibility is
+  Private + Unlisted, locked in permanently** (Google does not allow changing
+  this after the first save). Individual + admin install. Developer info:
+  Victor Kmita / https://flyhub.ltd / victor.kmita@flyhub.ltd.
+- Drive UI integration (Google Drive API → Drive UI integration tab):
+  Open URL `https://md.flyhub.ltd/open`, default MIME type `text/markdown`
+  (`.md`), secondary `text/plain` (`.txt`), auto-consent redirect wired to the
+  OAuth client above. Application icon is a **flat placeholder PNG**
+  (`data/assets/icon-*.png`), replace with real branding whenever convenient,
+  it's a cosmetic-only field.
+- **Not done, skipped on purpose**: Marketplace *Store listing* (category,
+  card banner, screenshots). That's for browsing/installing from the public
+  or org-wide Marketplace catalog; a Private+Unlisted app installs via direct
+  URL without it. Only worth doing later if you want the app discoverable in
+  the org's Marketplace UI instead of a bookmarked link.
+
+## What's left
+
+1. Deploy the app so `https://md.flyhub.ltd` actually resolves and serves it
+   (Docker on nexus + Caddy vhost + DNS record + TLS). Nothing above works
+   end-to-end until this exists, Google's redirect URI and Open URL both
+   point at it already.
+2. First real OAuth login end-to-end test: open a `.md` file in Drive with
+   "Open with → MD-editor", confirm the consent screen, confirm save
+   round-trips without changing the file's mimeType.
 
 ## Running locally
 
