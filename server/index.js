@@ -1,6 +1,6 @@
 import 'dotenv/config';
 import express from 'express';
-import session from 'express-session';
+import cookieSession from 'cookie-session';
 import path from 'node:path';
 import {
   createOAuthClient,
@@ -14,12 +14,18 @@ const app = express();
 const PORT = process.env.PORT || 8787;
 
 app.use(express.json({ limit: '10mb' }));
+// Cloud Run has no guaranteed single instance and can scale to zero between
+// requests, so session state must live in the signed cookie itself rather
+// than in an in-memory server-side store (which would silently disappear
+// mid-OAuth-flow and loop the user back to the consent screen).
 app.use(
-  session({
-    secret: process.env.SESSION_SECRET,
-    resave: false,
-    saveUninitialized: false,
-    cookie: { httpOnly: true, sameSite: 'lax', secure: process.env.APP_BASE_URL?.startsWith('https') },
+  cookieSession({
+    name: 'session',
+    keys: [process.env.SESSION_SECRET],
+    maxAge: 30 * 24 * 60 * 60 * 1000,
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: process.env.APP_BASE_URL?.startsWith('https'),
   })
 );
 
@@ -55,7 +61,8 @@ app.get('/auth/callback', async (req, res) => {
 });
 
 app.get('/auth/logout', (req, res) => {
-  req.session.destroy(() => res.redirect('/'));
+  req.session = null;
+  res.redirect('/');
 });
 
 // --- Drive "Open with" entry point ---
