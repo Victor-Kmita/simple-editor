@@ -13,6 +13,11 @@ import { getFileMeta, assertEditableMarkdown, getFileContent, updateFileContent 
 const app = express();
 const PORT = process.env.PORT || 8787;
 
+// Cloud Run terminates TLS at its own proxy and forwards plain HTTP to the
+// container, so without this Express sees every request as insecure and the
+// secure cookie below is silently never set, breaking the OAuth session.
+app.set('trust proxy', 1);
+
 app.use(express.json({ limit: '10mb' }));
 // Cloud Run has no guaranteed single instance and can scale to zero between
 // requests, so session state must live in the signed cookie itself rather
