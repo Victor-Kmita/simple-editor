@@ -37,6 +37,8 @@ body {
   display: inline-flex; align-items: center; justify-content: center;
 }
 .icon-btn:hover { background: var(--hover-1); color: var(--text-1); }
+.icon-btn:disabled { color: var(--text-3); opacity: 0.5; cursor: default; }
+.icon-btn:disabled:hover { background: transparent; color: var(--text-3); }
 .icon-btn svg { width: 20px; height: 20px; }
 .pane-toggle.active { background: var(--accent-soft); color: var(--accent); }
 .pane-toggle.active:hover { background: var(--accent-soft); color: var(--accent); }

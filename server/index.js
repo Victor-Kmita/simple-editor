@@ -106,7 +106,14 @@ app.get('/api/file/:id', requireAuth, async (req, res) => {
     const meta = await getFileMeta(oauth2Client, req.params.id);
     await assertEditableMarkdown(meta);
     const content = await getFileContent(oauth2Client, req.params.id);
-    res.json({ id: meta.id, name: meta.name, mimeType: meta.mimeType, modifiedTime: meta.modifiedTime, content });
+    res.json({
+      id: meta.id,
+      name: meta.name,
+      mimeType: meta.mimeType,
+      modifiedTime: meta.modifiedTime,
+      parentId: (meta.parents && meta.parents[0]) || null,
+      content,
+    });
   } catch (err) {
     console.error('failed to load file', err);
     res.status(err.code === 404 ? 404 : 400).json({ error: err.message });

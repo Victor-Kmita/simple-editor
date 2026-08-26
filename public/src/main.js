@@ -24,6 +24,7 @@ const dividerEl = document.getElementById('divider');
 let originalContent = '';
 let view;
 let autosaveTimer = null;
+let parentFolderId = null;
 
 const AUTOSAVE_DELAY = 2000;
 
@@ -96,6 +97,11 @@ async function loadFile() {
   }
   const file = await res.json();
   filenameEl.textContent = file.name;
+  parentFolderId = file.parentId || null;
+  folderBtn.disabled = !parentFolderId;
+  const folderLabel = parentFolderId ? 'Open folder in Drive' : 'Location unavailable';
+  folderBtn.title = folderLabel;
+  folderBtn.setAttribute('aria-label', folderLabel);
   originalContent = file.content;
   renderPreview(originalContent);
 
@@ -602,6 +608,12 @@ shareBtn.addEventListener('click', () => {
   setShareStatus('');
   openModal(shareModal);
   refreshPermissions();
+});
+
+const folderBtn = document.getElementById('folder-btn');
+folderBtn.addEventListener('click', () => {
+  if (!parentFolderId) return;
+  window.open(`https://drive.google.com/drive/folders/${parentFolderId}`, '_blank');
 });
 
 saveBtn.addEventListener('click', save);
