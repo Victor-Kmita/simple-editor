@@ -40,8 +40,8 @@ body {
 .icon-btn:disabled { color: var(--text-3); opacity: 0.5; cursor: default; }
 .icon-btn:disabled:hover { background: transparent; color: var(--text-3); }
 .icon-btn svg { width: 20px; height: 20px; }
-.pane-toggle.active { background: var(--accent-soft); color: var(--accent); }
-.pane-toggle.active:hover { background: var(--accent-soft); color: var(--accent); }
+.icon-btn.active { background: var(--accent-soft); color: var(--accent); }
+.icon-btn.active:hover { background: var(--accent-soft); color: var(--accent); }
 .dropdown { position: relative; display: inline-flex; }
 .menu {
   position: absolute; top: calc(100% + 4px); right: 0; z-index: 60;
