@@ -1,5 +1,5 @@
 import { EditorView, keymap } from '@codemirror/view';
-import { EditorState, EditorSelection } from '@codemirror/state';
+import { EditorState, EditorSelection, Compartment } from '@codemirror/state';
 import { basicSetup } from 'codemirror';
 import { markdown } from '@codemirror/lang-markdown';
 import { Table } from '@lezer/markdown';
@@ -32,33 +32,63 @@ const SPLIT_KEY = 'md-editor:pane-split';
 let splitRatio = parseFloat(localStorage.getItem(SPLIT_KEY));
 if (!(splitRatio >= 0.1 && splitRatio <= 0.9)) splitRatio = 0.5;
 
-let collapsed = null;
-const toggleEditorBtn = document.getElementById('toggle-editor-btn');
-const togglePreviewBtn = document.getElementById('toggle-preview-btn');
+const MODE_KEY = 'md-editor:mode';
+const EDIT_MODES = ['plain', 'markdown', 'split'];
+const MODE_LABELS = { plain: 'Plain', markdown: 'Markdown', split: 'Split', view: 'View' };
+let savedMode = localStorage.getItem(MODE_KEY);
+if (!EDIT_MODES.includes(savedMode)) savedMode = 'split';
+let viewActive = false;
 
-function applySplit() {
-  editorPaneEl.style.display = collapsed === 'editor' ? 'none' : '';
-  previewEl.style.display = collapsed === 'preview' ? 'none' : '';
-  dividerEl.style.display = collapsed ? 'none' : '';
-  editorPaneEl.style.flexBasis = collapsed === 'preview' ? '100%' : `${splitRatio * 100}%`;
-  const editorLabel = collapsed === 'editor' ? 'Show editor' : 'Hide editor';
-  const previewLabel = collapsed === 'preview' ? 'Show preview' : 'Hide preview';
-  toggleEditorBtn.title = editorLabel;
-  toggleEditorBtn.setAttribute('aria-label', editorLabel);
-  togglePreviewBtn.title = previewLabel;
-  togglePreviewBtn.setAttribute('aria-label', previewLabel);
-  toggleEditorBtn.classList.toggle('active', collapsed === 'editor');
-  togglePreviewBtn.classList.toggle('active', collapsed === 'preview');
-}
-applySplit();
+const modeBtn = document.getElementById('mode-btn');
+const modeMenu = document.getElementById('mode-menu');
+const modeLabelEl = document.getElementById('mode-label');
 
-function toggleCollapse(which) {
-  collapsed = collapsed === which ? null : which;
-  applySplit();
+const fullDecorations = liveMarkdown(true);
+const markerDecorations = liveMarkdown(false);
+const liveMarkdownCompartment = new Compartment();
+
+function currentMode() {
+  return viewActive ? 'view' : savedMode;
 }
 
-toggleEditorBtn.addEventListener('click', () => toggleCollapse('editor'));
-togglePreviewBtn.addEventListener('click', () => toggleCollapse('preview'));
+function applyLayout() {
+  const mode = currentMode();
+  editorPaneEl.style.display = mode === 'view' ? 'none' : '';
+  previewEl.style.display = mode === 'view' || mode === 'split' ? '' : 'none';
+  dividerEl.style.display = mode === 'split' ? '' : 'none';
+  editorPaneEl.style.flexBasis = mode === 'split' ? `${splitRatio * 100}%` : '100%';
+  modeLabelEl.textContent = MODE_LABELS[mode];
+  modeMenu.querySelectorAll('[data-mode]').forEach((item) => {
+    item.classList.toggle('active', item.dataset.mode === mode);
+  });
+}
+applyLayout();
+
+function setMode(mode) {
+  if (mode === 'view') {
+    viewActive = true;
+  } else {
+    savedMode = mode;
+    viewActive = false;
+    localStorage.setItem(MODE_KEY, mode);
+    if (view) {
+      view.dispatch({
+        effects: liveMarkdownCompartment.reconfigure(
+          mode === 'plain' ? markerDecorations : fullDecorations
+        ),
+      });
+    }
+  }
+  applyLayout();
+}
+
+modeBtn.addEventListener('click', () => toggleMenu(modeMenu));
+modeMenu.querySelectorAll('[data-mode]').forEach((item) => {
+  item.addEventListener('click', () => {
+    setMode(item.dataset.mode);
+    closeMenus();
+  });
+});
 
 const FONT_KEY = 'md-editor:editor-font';
 const fontBtn = document.getElementById('font-btn');
@@ -84,7 +114,7 @@ dividerEl.addEventListener('mousedown', (e) => {
   const rect = panesEl.getBoundingClientRect();
   const onMove = (ev) => {
     splitRatio = Math.min(0.9, Math.max(0.1, (ev.clientX - rect.left) / rect.width));
-    applySplit();
+    applyLayout();
   };
   const onUp = () => {
     document.removeEventListener('mousemove', onMove);
@@ -142,7 +172,7 @@ async function loadFile() {
         keymap.of([...defaultKeymap, ...historyKeymap]),
         markdown({ codeLanguages: languages, extensions: [Table] }),
         EditorView.lineWrapping,
-        liveMarkdown,
+        liveMarkdownCompartment.of(savedMode === 'plain' ? markerDecorations : fullDecorations),
         updateListener,
       ],
     }),

@@ -25,7 +25,7 @@ const MARKER_NODES = new Set([
   'TableDelimiter',
 ]);
 
-function buildDecorations(view) {
+function buildDecorations(view, contentStyling) {
   const decos = [];
   const doc = view.state.doc;
 
@@ -41,6 +41,8 @@ function buildDecorations(view) {
           decos.push(marker.range(node.from, node.to));
           return;
         }
+
+        if (!contentStyling) return;
 
         const headingMatch = name.match(/^(?:ATX|Setext)Heading(\d)$/);
         if (headingMatch) {
@@ -82,20 +84,22 @@ function buildDecorations(view) {
   return Decoration.set(decos, true);
 }
 
-export const liveMarkdown = ViewPlugin.fromClass(
-  class {
-    constructor(view) {
-      this.decorations = buildDecorations(view);
-    }
-    update(update) {
-      if (
-        update.docChanged ||
-        update.viewportChanged ||
-        syntaxTree(update.startState) !== syntaxTree(update.state)
-      ) {
-        this.decorations = buildDecorations(update.view);
+export function liveMarkdown(contentStyling = true) {
+  return ViewPlugin.fromClass(
+    class {
+      constructor(view) {
+        this.decorations = buildDecorations(view, contentStyling);
       }
-    }
-  },
-  { decorations: (v) => v.decorations }
-);
+      update(update) {
+        if (
+          update.docChanged ||
+          update.viewportChanged ||
+          syntaxTree(update.startState) !== syntaxTree(update.state)
+        ) {
+          this.decorations = buildDecorations(update.view, contentStyling);
+        }
+      }
+    },
+    { decorations: (v) => v.decorations }
+  );
+}

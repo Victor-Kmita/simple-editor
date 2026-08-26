@@ -42,6 +42,11 @@ body {
 .icon-btn svg { width: 20px; height: 20px; }
 .icon-btn.active { background: var(--accent-soft); color: var(--accent); }
 .icon-btn.active:hover { background: var(--accent-soft); color: var(--accent); }
+#mode-btn {
+  width: auto; border-radius: 20px; padding: 0 14px 0 10px; gap: 6px;
+  font-family: inherit; font-size: 0.8125rem; font-weight: 500;
+}
+#mode-menu .menu-item.active { color: var(--accent); font-weight: 500; }
 .dropdown { position: relative; display: inline-flex; }
 .menu {
   position: absolute; top: calc(100% + 4px); right: 0; z-index: 60;
