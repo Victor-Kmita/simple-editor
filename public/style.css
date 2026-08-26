@@ -111,6 +111,12 @@ body.dragging { user-select: none; cursor: col-resize; }
 .cm-md-h4 { font-size: 1.1em; font-weight: 700; }
 .cm-md-h5 { font-size: 1em; font-weight: 700; }
 .cm-md-h6 { font-size: 1em; font-weight: 700; color: #5f6368; }
+.cm-md-h1.cm-md-marker, .cm-md-h2.cm-md-marker, .cm-md-h3.cm-md-marker,
+.cm-md-h4.cm-md-marker, .cm-md-h5.cm-md-marker, .cm-md-h6.cm-md-marker,
+.cm-md-h1 .cm-md-marker, .cm-md-h2 .cm-md-marker, .cm-md-h3 .cm-md-marker,
+.cm-md-h4 .cm-md-marker, .cm-md-h5 .cm-md-marker, .cm-md-h6 .cm-md-marker {
+  font-size: 0.85rem;
+}
 .cm-md-strong { font-weight: 700; }
 .cm-md-em { font-style: italic; }
 .cm-md-inline-code {
