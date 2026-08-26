@@ -174,6 +174,19 @@ async function reloadFromDrive() {
   setDirty(false);
 }
 
+const AVATAR_COLORS = ['#1a73e8', '#d93025', '#f9ab00', '#34a853', '#a142f4'];
+
+function avatarFor(text) {
+  const el = document.createElement('span');
+  el.className = 'avatar';
+  const s = (text || '').trim();
+  el.textContent = s ? s[0].toUpperCase() : '?';
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+  el.style.background = AVATAR_COLORS[h % AVATAR_COLORS.length];
+  return el;
+}
+
 function emptyItem(text) {
   const li = document.createElement('li');
   li.className = 'modal-empty';
@@ -234,6 +247,7 @@ async function openHistory() {
   for (const rev of revisions.slice().reverse()) {
     const li = document.createElement('li');
     const title = document.createElement('div');
+    title.className = 'revision-title';
     title.textContent = new Date(rev.modifiedTime).toLocaleString();
     const meta = document.createElement('div');
     meta.className = 'revision-meta';
@@ -249,7 +263,10 @@ async function openHistory() {
       e.stopPropagation();
       restoreRevision(rev.id);
     });
-    li.append(title, meta, restoreBtn);
+    const info = document.createElement('div');
+    info.className = 'revision-info';
+    info.append(title, meta, restoreBtn);
+    li.append(avatarFor(who), info);
     li.addEventListener('click', () => showRevision(rev.id, li));
     revisionListEl.appendChild(li);
   }
@@ -285,6 +302,7 @@ async function shareRequest(path, options) {
 
 function renderPermissionRow(perm) {
   const li = document.createElement('li');
+  li.appendChild(avatarFor(perm.displayName || perm.emailAddress || perm.type));
   const who = document.createElement('div');
   who.className = 'permission-who';
   const name = document.createElement('div');
@@ -301,11 +319,12 @@ function renderPermissionRow(perm) {
 
   if (perm.role === 'owner') {
     const owner = document.createElement('span');
-    owner.className = 'permission-email';
+    owner.className = 'permission-email permission-owner';
     owner.textContent = 'Owner';
     li.appendChild(owner);
   } else {
     const roleSelect = document.createElement('select');
+    roleSelect.className = 'role-select';
     for (const [value, label] of [
       ['reader', 'Viewer'],
       ['commenter', 'Commenter'],
@@ -336,9 +355,11 @@ function renderPermissionRow(perm) {
     li.appendChild(roleSelect);
 
     const removeBtn = document.createElement('button');
-    removeBtn.className = 'permission-remove';
-    removeBtn.textContent = '×';
+    removeBtn.className = 'icon-btn permission-remove';
+    removeBtn.innerHTML =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
     removeBtn.title = 'Remove access';
+    removeBtn.setAttribute('aria-label', 'Remove access');
     removeBtn.addEventListener('click', async () => {
       try {
         await shareRequest(
