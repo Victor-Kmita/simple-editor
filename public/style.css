@@ -130,6 +130,13 @@ body.dragging { user-select: none; cursor: col-resize; }
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   background: #f1f3f4; border-radius: 3px;
 }
+.cm-md-strong.cm-md-marker, .cm-md-strong .cm-md-marker,
+.cm-md-em.cm-md-marker, .cm-md-em .cm-md-marker,
+.cm-md-inline-code.cm-md-marker, .cm-md-inline-code .cm-md-marker {
+  font-weight: normal;
+  font-style: normal;
+  color: #9aa0a6;
+}
 .cm-md-codeblock {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   background: #f1f3f4;
