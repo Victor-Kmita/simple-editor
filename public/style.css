@@ -6,6 +6,8 @@ html, body { height: 100%; margin: 0; font-family: -apple-system, system-ui, san
 #filename { font-weight: 600; }
 #status { color: #666; font-size: 0.9em; flex: 1; }
 #save-btn { padding: 6px 16px; cursor: pointer; }
+.pane-toggle { padding: 6px 10px; cursor: pointer; }
+.pane-toggle.active { background: #e0e8f5; border-color: #9bb5dd; }
 #save-btn:disabled { cursor: default; opacity: 0.5; }
 #panes {
   display: flex; height: calc(100vh - 45px);

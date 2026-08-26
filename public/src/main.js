@@ -26,10 +26,29 @@ const SPLIT_KEY = 'md-editor:pane-split';
 let splitRatio = parseFloat(localStorage.getItem(SPLIT_KEY));
 if (!(splitRatio >= 0.1 && splitRatio <= 0.9)) splitRatio = 0.5;
 
+let collapsed = null;
+const toggleEditorBtn = document.getElementById('toggle-editor-btn');
+const togglePreviewBtn = document.getElementById('toggle-preview-btn');
+
 function applySplit() {
-  editorPaneEl.style.flexBasis = `${splitRatio * 100}%`;
+  editorPaneEl.style.display = collapsed === 'editor' ? 'none' : '';
+  previewEl.style.display = collapsed === 'preview' ? 'none' : '';
+  dividerEl.style.display = collapsed ? 'none' : '';
+  editorPaneEl.style.flexBasis = collapsed === 'preview' ? '100%' : `${splitRatio * 100}%`;
+  toggleEditorBtn.textContent = collapsed === 'editor' ? 'Show editor' : 'Hide editor';
+  togglePreviewBtn.textContent = collapsed === 'preview' ? 'Show preview' : 'Hide preview';
+  toggleEditorBtn.classList.toggle('active', collapsed === 'editor');
+  togglePreviewBtn.classList.toggle('active', collapsed === 'preview');
 }
 applySplit();
+
+function toggleCollapse(which) {
+  collapsed = collapsed === which ? null : which;
+  applySplit();
+}
+
+toggleEditorBtn.addEventListener('click', () => toggleCollapse('editor'));
+togglePreviewBtn.addEventListener('click', () => toggleCollapse('preview'));
 
 dividerEl.addEventListener('mousedown', (e) => {
   e.preventDefault();
