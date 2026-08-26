@@ -22,3 +22,26 @@ html, body { height: 100%; margin: 0; font-family: -apple-system, system-ui, san
 #divider:hover, body.dragging #divider { background: #c9c9c9; }
 body.dragging { user-select: none; cursor: col-resize; }
 .cm-editor { height: 100%; }
+.cm-md-marker { color: #b0b0b0; font-weight: normal; }
+.cm-md-h1 { font-size: 1.7em; font-weight: 700; }
+.cm-md-h2 { font-size: 1.45em; font-weight: 700; }
+.cm-md-h3 { font-size: 1.25em; font-weight: 700; }
+.cm-md-h4 { font-size: 1.1em; font-weight: 700; }
+.cm-md-h5 { font-size: 1em; font-weight: 700; }
+.cm-md-h6 { font-size: 1em; font-weight: 700; color: #555; }
+.cm-md-strong { font-weight: 700; }
+.cm-md-em { font-style: italic; }
+.cm-md-inline-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  background: #f2f2f2; border-radius: 3px;
+}
+.cm-md-codeblock {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  background: #f7f7f7;
+}
+.cm-md-url { color: #b0b0b0; }
+.cm-md-blockquote {
+  color: #6a6a6a;
+  border-left: 3px solid #ccc;
+  padding-left: 10px;
+}

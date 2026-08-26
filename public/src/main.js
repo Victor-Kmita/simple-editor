@@ -5,6 +5,7 @@ import { markdown } from '@codemirror/lang-markdown';
 import { languages } from '@codemirror/language-data';
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import MarkdownIt from 'markdown-it';
+import { liveMarkdown } from './livemd.js';
 
 const md = new MarkdownIt({ html: false, linkify: true });
 
@@ -106,6 +107,7 @@ async function loadFile() {
         history(),
         keymap.of([...defaultKeymap, ...historyKeymap]),
         markdown({ codeLanguages: languages }),
+        liveMarkdown,
         updateListener,
       ],
     }),
