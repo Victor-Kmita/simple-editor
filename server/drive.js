@@ -88,6 +88,17 @@ export async function addPermission(oauth2Client, fileId, { type, role, email })
   return data;
 }
 
+export async function createFile(oauth2Client, { name, parentId, mimeType, content }) {
+  const drive = google.drive({ version: 'v3', auth: oauth2Client });
+  const { data } = await drive.files.create({
+    requestBody: { name, parents: parentId ? [parentId] : undefined, mimeType },
+    media: { mimeType, body: content },
+    fields: 'id',
+    supportsAllDrives: true,
+  });
+  return data;
+}
+
 export async function removePermission(oauth2Client, fileId, permissionId) {
   const drive = google.drive({ version: 'v3', auth: oauth2Client });
   await drive.permissions.delete({ fileId, permissionId, supportsAllDrives: true });

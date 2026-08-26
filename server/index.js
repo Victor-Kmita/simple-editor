@@ -11,6 +11,7 @@ import {
 import {
   getFileMeta,
   assertEditableFile,
+  createFile,
   getFileContent,
   updateFileContent,
   listRevisions,
@@ -97,6 +98,34 @@ app.get('/open', requireAuth, async (req, res) => {
 
   if (!fileId) return res.status(400).send('No file id provided');
   res.redirect(`/editor.html?fileId=${encodeURIComponent(fileId)}`);
+});
+
+// --- Drive "New" entry point ---
+// Google redirects here with ?state={"action":"create","folderId":"...","userId":"..."}
+// https://developers.google.com/workspace/drive/api/guides/integrate-create
+
+app.get('/new', requireAuth, async (req, res) => {
+  let folderId;
+  try {
+    const state = JSON.parse(req.query.state);
+    folderId = state.folderId;
+  } catch {
+    folderId = undefined;
+  }
+
+  try {
+    const oauth2Client = await getAuthorizedClient(req.session.userId);
+    const newFile = await createFile(oauth2Client, {
+      name: 'Untitled.md',
+      parentId: folderId,
+      mimeType: 'text/markdown',
+      content: '',
+    });
+    res.redirect(`/editor.html?fileId=${encodeURIComponent(newFile.id)}`);
+  } catch (err) {
+    console.error('failed to create file', err);
+    res.status(400).send(err.message);
+  }
 });
 
 // --- File API used by the editor frontend ---
