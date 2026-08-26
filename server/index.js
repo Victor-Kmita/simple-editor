@@ -253,7 +253,7 @@ app.get('/api/contacts/search', requireAuth, async (req, res) => {
 app.use(express.static(path.join(process.cwd(), 'public')));
 
 app.get('/', (req, res) => {
-  res.send('md-drive-editor is running. Open a .md file from Google Drive with this app to use it.');
+  res.send('FlyHub MD Editor is running. Open a .md file from Google Drive with this app to use it.');
 });
 
 app.listen(PORT, () => {
