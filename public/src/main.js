@@ -15,9 +15,39 @@ const filenameEl = document.getElementById('filename');
 const statusEl = document.getElementById('status');
 const saveBtn = document.getElementById('save-btn');
 const previewEl = document.getElementById('preview-pane');
+const panesEl = document.getElementById('panes');
+const editorPaneEl = document.getElementById('editor-pane');
+const dividerEl = document.getElementById('divider');
 
 let originalContent = '';
 let view;
+
+const SPLIT_KEY = 'md-editor:pane-split';
+let splitRatio = parseFloat(localStorage.getItem(SPLIT_KEY));
+if (!(splitRatio >= 0.1 && splitRatio <= 0.9)) splitRatio = 0.5;
+
+function applySplit() {
+  editorPaneEl.style.flexBasis = `${splitRatio * 100}%`;
+}
+applySplit();
+
+dividerEl.addEventListener('mousedown', (e) => {
+  e.preventDefault();
+  document.body.classList.add('dragging');
+  const rect = panesEl.getBoundingClientRect();
+  const onMove = (ev) => {
+    splitRatio = Math.min(0.9, Math.max(0.1, (ev.clientX - rect.left) / rect.width));
+    applySplit();
+  };
+  const onUp = () => {
+    document.removeEventListener('mousemove', onMove);
+    document.removeEventListener('mouseup', onUp);
+    document.body.classList.remove('dragging');
+    localStorage.setItem(SPLIT_KEY, String(splitRatio));
+  };
+  document.addEventListener('mousemove', onMove);
+  document.addEventListener('mouseup', onUp);
+});
 
 function renderPreview(text) {
   previewEl.innerHTML = md.render(text);

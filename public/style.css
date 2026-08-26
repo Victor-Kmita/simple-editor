@@ -10,7 +10,13 @@ html, body { height: 100%; margin: 0; font-family: -apple-system, system-ui, san
 #panes {
   display: flex; height: calc(100vh - 45px);
 }
-#editor-pane, #preview-pane { flex: 1; overflow: auto; }
-#editor-pane { border-right: 1px solid #ddd; }
-#preview-pane { padding: 16px 24px; }
+#editor-pane, #preview-pane { overflow: auto; }
+#editor-pane { flex: 0 0 50%; min-width: 0; }
+#preview-pane { flex: 1 1 0; min-width: 0; padding: 16px 24px; }
+#divider {
+  flex: 0 0 6px; cursor: col-resize; background: #e5e5e5;
+  border-left: 1px solid #ddd; border-right: 1px solid #ddd;
+}
+#divider:hover, body.dragging #divider { background: #c9c9c9; }
+body.dragging { user-select: none; cursor: col-resize; }
 .cm-editor { height: 100%; }
