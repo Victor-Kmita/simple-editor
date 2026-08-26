@@ -46,6 +46,17 @@ export async function getFileContent(oauth2Client, fileId) {
   return data;
 }
 
+export async function renameFile(oauth2Client, fileId, name) {
+  const drive = google.drive({ version: 'v3', auth: oauth2Client });
+  const { data } = await drive.files.update({
+    fileId,
+    requestBody: { name },
+    fields: 'id, name',
+    supportsAllDrives: true,
+  });
+  return data;
+}
+
 export async function listRevisions(oauth2Client, fileId) {
   const drive = google.drive({ version: 'v3', auth: oauth2Client });
   const { data } = await drive.revisions.list({

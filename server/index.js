@@ -14,6 +14,7 @@ import {
   createFile,
   getFileContent,
   updateFileContent,
+  renameFile,
   listRevisions,
   getRevisionContent,
   listPermissions,
@@ -163,6 +164,20 @@ app.put('/api/file/:id', requireAuth, async (req, res) => {
   } catch (err) {
     console.error('failed to save file', err);
     res.status(400).json({ error: err.message });
+  }
+});
+
+app.patch('/api/file/:id/name', requireAuth, async (req, res) => {
+  const name = typeof req.body.name === 'string' ? req.body.name.trim() : '';
+  if (!name) return res.status(400).json({ error: 'name must be a non-empty string' });
+
+  try {
+    const oauth2Client = await getAuthorizedClient(req.session.userId);
+    const updated = await renameFile(oauth2Client, req.params.id, name);
+    res.json({ name: updated.name });
+  } catch (err) {
+    console.error('failed to rename file', err);
+    res.status(err.code === 404 ? 404 : 400).json({ error: err.message });
   }
 });
 

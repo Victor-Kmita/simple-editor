@@ -23,6 +23,7 @@ const editorPaneEl = document.getElementById('editor-pane');
 const dividerEl = document.getElementById('divider');
 
 let originalContent = '';
+let currentFileName = '';
 let view;
 let autosaveTimer = null;
 let parentFolderId = null;
@@ -139,6 +140,44 @@ function renderPreview(text) {
   previewEl.innerHTML = md.render(text);
 }
 
+function syncFilenameSize() {
+  filenameEl.size = Math.max(filenameEl.value.length, 1);
+}
+
+async function renameCurrentFile() {
+  const name = filenameEl.value.trim();
+  if (!name || name === currentFileName) {
+    filenameEl.value = currentFileName;
+    syncFilenameSize();
+    return;
+  }
+  const res = await fetch(`/api/file/${encodeURIComponent(fileId)}/name`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    statusEl.textContent = `Rename failed: ${err.error || res.status}`;
+    filenameEl.value = currentFileName;
+    syncFilenameSize();
+    return;
+  }
+  const data = await res.json();
+  currentFileName = data.name;
+  filenameEl.value = data.name;
+  syncFilenameSize();
+}
+
+filenameEl.addEventListener('input', syncFilenameSize);
+filenameEl.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    filenameEl.blur();
+  }
+});
+filenameEl.addEventListener('blur', renameCurrentFile);
+
 function setDirty(dirty) {
   saveBtn.disabled = !dirty;
   statusEl.textContent = dirty ? 'Unsaved changes' : 'Saved';
@@ -148,7 +187,8 @@ async function loadFile() {
   const res = await fetch(`/api/file/${encodeURIComponent(fileId)}`);
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    filenameEl.textContent = 'Error';
+    filenameEl.value = 'Error';
+    syncFilenameSize();
     statusEl.textContent = err.error || `HTTP ${res.status}`;
     return;
   }
@@ -163,7 +203,10 @@ async function loadFile() {
     }
     applyLayout();
   }
-  filenameEl.textContent = file.name;
+  currentFileName = file.name;
+  filenameEl.value = file.name;
+  filenameEl.disabled = false;
+  syncFilenameSize();
   parentFolderId = file.parentId || null;
   folderBtn.disabled = !parentFolderId;
   const folderLabel = parentFolderId ? 'Open folder in Drive' : 'Location unavailable';
@@ -782,7 +825,8 @@ window.addEventListener('beforeunload', (e) => {
 });
 
 if (!fileId) {
-  filenameEl.textContent = 'No file selected';
+  filenameEl.value = 'No file selected';
+  syncFilenameSize();
 } else {
   loadFile();
 }
