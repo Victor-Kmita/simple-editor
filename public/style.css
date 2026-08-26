@@ -114,6 +114,7 @@ body {
 #divider:hover, body.dragging #divider { background: var(--accent); }
 body.dragging { user-select: none; cursor: col-resize; }
 .cm-editor { height: 100%; }
+#editor-pane .cm-line, #editor-pane .cm-line span { text-decoration: none; }
 .cm-md-marker { color: #9aa0a6; font-weight: normal; }
 .cm-md-h1 { font-size: 1.7em; font-weight: 700; }
 .cm-md-h2 { font-size: 1.45em; font-weight: 700; }
