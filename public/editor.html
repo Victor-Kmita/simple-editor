@@ -10,6 +10,28 @@
   <header id="toolbar">
     <span id="filename">Loading...</span>
     <span id="status"></span>
+    <div class="dropdown">
+      <button id="format-btn" class="icon-btn" title="Text styles" aria-label="Text styles" aria-haspopup="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M6.5 16 12 4l5.5 12"/>
+          <line x1="8.6" y1="11.5" x2="15.4" y2="11.5"/>
+          <line x1="5" y1="20" x2="19" y2="20"/>
+        </svg>
+      </button>
+      <div id="format-menu" class="menu hidden" role="menu">
+        <button class="menu-item" role="menuitem" data-prefix="# "><span class="fmt-h1">Heading 1</span></button>
+        <button class="menu-item" role="menuitem" data-prefix="## "><span class="fmt-h2">Heading 2</span></button>
+        <button class="menu-item" role="menuitem" data-prefix="### "><span class="fmt-h3">Heading 3</span></button>
+        <div class="menu-sep"></div>
+        <button class="menu-item" role="menuitem" data-inline="**"><span class="fmt-bold">Bold</span></button>
+        <button class="menu-item" role="menuitem" data-inline="*"><span class="fmt-italic">Italic</span></button>
+        <button class="menu-item" role="menuitem" data-inline="`"><span class="fmt-code">Inline code</span></button>
+        <div class="menu-sep"></div>
+        <button class="menu-item" role="menuitem" data-prefix="> "><span class="fmt-quote">Quote</span></button>
+        <button class="menu-item" role="menuitem" data-prefix="- "><span class="fmt-list">&bull;&ensp;Bulleted list</span></button>
+        <button class="menu-item" role="menuitem" data-prefix="1. "><span class="fmt-list">1.&ensp;Numbered list</span></button>
+      </div>
+    </div>
     <button id="share-btn" class="icon-btn" title="Share" aria-label="Share">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <circle cx="9" cy="7" r="4"/>

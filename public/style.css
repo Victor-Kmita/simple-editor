@@ -40,6 +40,34 @@ body {
 .icon-btn svg { width: 20px; height: 20px; }
 .pane-toggle.active { background: var(--accent-soft); color: var(--accent); }
 .pane-toggle.active:hover { background: var(--accent-soft); color: var(--accent); }
+.dropdown { position: relative; display: inline-flex; }
+.menu {
+  position: absolute; top: calc(100% + 4px); right: 0; z-index: 60;
+  min-width: 220px; padding: 8px 0;
+  background: var(--surface); border-radius: 8px;
+  box-shadow: 0 4px 8px rgba(60, 64, 67, 0.3), 0 1px 3px rgba(60, 64, 67, 0.15);
+}
+.menu-item {
+  display: block; width: 100%; text-align: left;
+  border: none; background: transparent; cursor: pointer;
+  padding: 8px 20px; font-family: inherit; font-size: 0.875rem; color: var(--text-1);
+}
+.menu-item:hover { background: var(--hover-1); }
+.menu-sep { height: 1px; background: var(--border-2); margin: 6px 0; }
+.fmt-h1 { font-size: 1.35rem; font-weight: 700; }
+.fmt-h2 { font-size: 1.15rem; font-weight: 700; }
+.fmt-h3 { font-size: 1rem; font-weight: 700; }
+.fmt-bold { font-weight: 700; }
+.fmt-italic { font-style: italic; }
+.fmt-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.8125rem; background: var(--hover-1); border-radius: 3px; padding: 2px 5px;
+}
+.fmt-quote {
+  display: inline-block; color: var(--text-2);
+  border-left: 3px solid var(--border-1); padding-left: 8px;
+}
+.fmt-list { color: var(--text-1); }
 .filled-btn {
   border: none; border-radius: 18px; height: 36px; padding: 0 24px;
   background: var(--accent); color: #fff; cursor: pointer;

@@ -1,5 +1,5 @@
 import { EditorView, keymap } from '@codemirror/view';
-import { EditorState } from '@codemirror/state';
+import { EditorState, EditorSelection } from '@codemirror/state';
 import { basicSetup } from 'codemirror';
 import { markdown } from '@codemirror/lang-markdown';
 import { languages } from '@codemirror/language-data';
@@ -144,6 +144,69 @@ async function save() {
   originalContent = content;
   setDirty(false);
 }
+
+function applyFormat(mark) {
+  if (!view) return;
+  const { from, to } = view.state.selection.main;
+  if (from === to) {
+    view.dispatch({
+      changes: { from, insert: mark + mark },
+      selection: { anchor: from + mark.length },
+    });
+  } else {
+    view.dispatch({
+      changes: [
+        { from, insert: mark },
+        { from: to, insert: mark },
+      ],
+      selection: EditorSelection.range(from + mark.length, to + mark.length),
+    });
+  }
+  view.focus();
+}
+
+function applyLinePrefix(prefix) {
+  if (!view) return;
+  const line = view.state.doc.lineAt(view.state.selection.main.from);
+  if (line.text.startsWith(prefix)) {
+    view.dispatch({ changes: { from: line.from, to: line.from + prefix.length } });
+  } else {
+    view.dispatch({ changes: { from: line.from, insert: prefix } });
+  }
+  view.focus();
+}
+
+const formatBtn = document.getElementById('format-btn');
+const formatMenu = document.getElementById('format-menu');
+
+function closeMenus() {
+  document.querySelectorAll('.menu').forEach((m) => m.classList.add('hidden'));
+}
+
+function toggleMenu(menu) {
+  const isOpen = !menu.classList.contains('hidden');
+  closeMenus();
+  if (!isOpen) menu.classList.remove('hidden');
+}
+
+formatBtn.addEventListener('click', () => toggleMenu(formatMenu));
+
+formatMenu.querySelectorAll('[data-inline]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    applyFormat(btn.dataset.inline);
+    closeMenus();
+  });
+});
+formatMenu.querySelectorAll('[data-prefix]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    applyLinePrefix(btn.dataset.prefix);
+    closeMenus();
+  });
+});
+
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('.dropdown')) closeMenus();
+});
 
 const historyBtn = document.getElementById('history-btn');
 const historyModal = document.getElementById('history-modal');
@@ -484,6 +547,7 @@ document.addEventListener('keydown', (e) => {
     e.preventDefault();
     save();
   }
+  if (e.key === 'Escape') closeMenus();
 });
 window.addEventListener('beforeunload', (e) => {
   if (!saveBtn.disabled) e.preventDefault();
