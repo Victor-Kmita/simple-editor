@@ -7,6 +7,7 @@ export async function getFileMeta(oauth2Client, fileId) {
   const { data } = await drive.files.get({
     fileId,
     fields: 'id, name, mimeType, modifiedTime, parents',
+    supportsAllDrives: true,
   });
   return data;
 }
@@ -22,7 +23,7 @@ export async function assertEditableMarkdown(meta) {
 export async function getFileContent(oauth2Client, fileId) {
   const drive = google.drive({ version: 'v3', auth: oauth2Client });
   const { data } = await drive.files.get(
-    { fileId, alt: 'media' },
+    { fileId, alt: 'media', supportsAllDrives: true },
     { responseType: 'text' }
   );
   return data;
@@ -51,6 +52,7 @@ export async function listPermissions(oauth2Client, fileId) {
   const { data } = await drive.permissions.list({
     fileId,
     fields: 'permissions(id, type, role, emailAddress, displayName)',
+    supportsAllDrives: true,
   });
   return data.permissions || [];
 }
@@ -64,13 +66,14 @@ export async function addPermission(oauth2Client, fileId, { type, role, email })
     sendNotificationEmail: type !== 'anyone',
     requestBody,
     fields: 'id, type, role, emailAddress, displayName',
+    supportsAllDrives: true,
   });
   return data;
 }
 
 export async function removePermission(oauth2Client, fileId, permissionId) {
   const drive = google.drive({ version: 'v3', auth: oauth2Client });
-  await drive.permissions.delete({ fileId, permissionId });
+  await drive.permissions.delete({ fileId, permissionId, supportsAllDrives: true });
 }
 
 export async function updatePermissionRole(oauth2Client, fileId, permissionId, role) {
@@ -80,6 +83,7 @@ export async function updatePermissionRole(oauth2Client, fileId, permissionId, r
     permissionId,
     requestBody: { role },
     fields: 'id, type, role, emailAddress, displayName',
+    supportsAllDrives: true,
   });
   return data;
 }
@@ -96,5 +100,6 @@ export async function updateFileContent(oauth2Client, fileId, content) {
       body: content,
     },
     fields: 'id, modifiedTime',
+    supportsAllDrives: true,
   });
 }
