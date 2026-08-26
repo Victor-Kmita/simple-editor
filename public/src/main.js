@@ -243,7 +243,7 @@ async function openHistory() {
     const size = rev.size ? `${rev.size} B` : '';
     meta.textContent = [who, size].filter(Boolean).join(' · ');
     const restoreBtn = document.createElement('button');
-    restoreBtn.className = 'revision-restore';
+    restoreBtn.className = 'text-btn revision-restore';
     restoreBtn.textContent = 'Restore';
     restoreBtn.addEventListener('click', (e) => {
       e.stopPropagation();
