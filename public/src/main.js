@@ -60,6 +60,24 @@ function toggleCollapse(which) {
 toggleEditorBtn.addEventListener('click', () => toggleCollapse('editor'));
 togglePreviewBtn.addEventListener('click', () => toggleCollapse('preview'));
 
+const FONT_KEY = 'md-editor:editor-font';
+const fontBtn = document.getElementById('font-btn');
+
+function applyEditorFont(prose) {
+  editorPaneEl.classList.toggle('prose-font', prose);
+  const label = prose ? 'Monospace font' : 'Proportional font';
+  fontBtn.title = label;
+  fontBtn.setAttribute('aria-label', label);
+  fontBtn.classList.toggle('active', prose);
+}
+applyEditorFont(localStorage.getItem(FONT_KEY) === 'prose');
+
+fontBtn.addEventListener('click', () => {
+  const prose = !editorPaneEl.classList.contains('prose-font');
+  applyEditorFont(prose);
+  localStorage.setItem(FONT_KEY, prose ? 'prose' : 'mono');
+});
+
 dividerEl.addEventListener('mousedown', (e) => {
   e.preventDefault();
   document.body.classList.add('dragging');
