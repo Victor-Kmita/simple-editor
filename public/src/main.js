@@ -4,6 +4,7 @@ import { basicSetup } from 'codemirror';
 import { markdown } from '@codemirror/lang-markdown';
 import { Table } from '@lezer/markdown';
 import { languages } from '@codemirror/language-data';
+import { LanguageDescription } from '@codemirror/language';
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import MarkdownIt from 'markdown-it';
 import { liveMarkdown } from './livemd.js';
@@ -25,6 +26,7 @@ let originalContent = '';
 let view;
 let autosaveTimer = null;
 let parentFolderId = null;
+let fileKind = 'markdown';
 
 const AUTOSAVE_DELAY = 2000;
 
@@ -52,6 +54,13 @@ function currentMode() {
 }
 
 function applyLayout() {
+  if (fileKind !== 'markdown') {
+    editorPaneEl.style.display = '';
+    previewEl.style.display = 'none';
+    dividerEl.style.display = 'none';
+    editorPaneEl.style.flexBasis = '100%';
+    return;
+  }
   const mode = currentMode();
   editorPaneEl.style.display = mode === 'view' ? 'none' : '';
   previewEl.style.display = mode === 'view' || mode === 'split' ? '' : 'none';
@@ -144,6 +153,16 @@ async function loadFile() {
     return;
   }
   const file = await res.json();
+  const isMarkdownFile =
+    /\.(md|markdown)$/i.test(file.name || '') ||
+    ['text/markdown', 'text/x-markdown'].includes(file.mimeType);
+  fileKind = isMarkdownFile ? 'markdown' : 'other';
+  if (fileKind === 'other') {
+    for (const btn of [formatBtn, tableBtn, modeBtn]) {
+      (btn.closest('.dropdown') || btn).style.display = 'none';
+    }
+    applyLayout();
+  }
   filenameEl.textContent = file.name;
   parentFolderId = file.parentId || null;
   folderBtn.disabled = !parentFolderId;
@@ -151,17 +170,34 @@ async function loadFile() {
   folderBtn.title = folderLabel;
   folderBtn.setAttribute('aria-label', folderLabel);
   originalContent = file.content;
-  renderPreview(originalContent);
+  if (fileKind === 'markdown') renderPreview(originalContent);
 
   const updateListener = EditorView.updateListener.of((update) => {
     if (update.docChanged) {
       const text = update.state.doc.toString();
-      renderPreview(text);
+      if (fileKind === 'markdown') renderPreview(text);
       setDirty(text !== originalContent);
       clearTimeout(autosaveTimer);
       if (text !== originalContent) autosaveTimer = setTimeout(save, AUTOSAVE_DELAY);
     }
   });
+
+  const langExtensions = [];
+  if (fileKind === 'markdown') {
+    langExtensions.push(
+      markdown({ codeLanguages: languages, extensions: [Table] }),
+      liveMarkdownCompartment.of(savedMode === 'plain' ? markerDecorations : fullDecorations)
+    );
+  } else {
+    const desc = LanguageDescription.matchFilename(languages, file.name);
+    if (desc) {
+      try {
+        langExtensions.push(await desc.load());
+      } catch {
+        /* fall back to plain text */
+      }
+    }
+  }
 
   view = new EditorView({
     state: EditorState.create({
@@ -170,9 +206,8 @@ async function loadFile() {
         basicSetup,
         history(),
         keymap.of([...defaultKeymap, ...historyKeymap]),
-        markdown({ codeLanguages: languages, extensions: [Table] }),
+        ...langExtensions,
         EditorView.lineWrapping,
-        liveMarkdownCompartment.of(savedMode === 'plain' ? markerDecorations : fullDecorations),
         updateListener,
       ],
     }),
@@ -351,7 +386,7 @@ async function reloadFromDrive() {
   const file = await res.json();
   originalContent = file.content;
   view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: file.content } });
-  renderPreview(file.content);
+  if (fileKind === 'markdown') renderPreview(file.content);
   setDirty(false);
 }
 
