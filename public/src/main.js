@@ -23,6 +23,9 @@ const dividerEl = document.getElementById('divider');
 
 let originalContent = '';
 let view;
+let autosaveTimer = null;
+
+const AUTOSAVE_DELAY = 2000;
 
 const SPLIT_KEY = 'md-editor:pane-split';
 let splitRatio = parseFloat(localStorage.getItem(SPLIT_KEY));
@@ -101,6 +104,8 @@ async function loadFile() {
       const text = update.state.doc.toString();
       renderPreview(text);
       setDirty(text !== originalContent);
+      clearTimeout(autosaveTimer);
+      if (text !== originalContent) autosaveTimer = setTimeout(save, AUTOSAVE_DELAY);
     }
   });
 
@@ -125,7 +130,12 @@ async function loadFile() {
 
 async function save() {
   if (!view) return;
+  clearTimeout(autosaveTimer);
   const content = view.state.doc.toString();
+  if (content === originalContent) {
+    setDirty(false);
+    return;
+  }
   saveBtn.disabled = true;
   statusEl.textContent = 'Saving...';
 
@@ -143,7 +153,9 @@ async function save() {
   }
 
   originalContent = content;
-  setDirty(false);
+  const current = view.state.doc.toString();
+  setDirty(current !== originalContent);
+  if (current !== originalContent) autosaveTimer = setTimeout(save, AUTOSAVE_DELAY);
 }
 
 function applyFormat(mark) {
