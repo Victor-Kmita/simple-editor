@@ -111,6 +111,7 @@ async function loadFile() {
         history(),
         keymap.of([...defaultKeymap, ...historyKeymap]),
         markdown({ codeLanguages: languages }),
+        EditorView.lineWrapping,
         liveMarkdown,
         updateListener,
       ],
