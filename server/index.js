@@ -20,6 +20,7 @@ import {
   removePermission,
   updatePermissionRole,
 } from './drive.js';
+import { searchPeople } from './people.js';
 
 const app = express();
 const PORT = process.env.PORT || 8787;
@@ -230,6 +231,20 @@ app.delete('/api/file/:id/permissions/:permissionId', requireAuth, async (req, r
     res.json({ ok: true });
   } catch (err) {
     console.error('failed to remove permission', err);
+    res.status(400).json({ error: err.message });
+  }
+});
+
+app.get('/api/contacts/search', requireAuth, async (req, res) => {
+  const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+  if (q.length < 2) return res.json({ results: [] });
+
+  try {
+    const oauth2Client = await getAuthorizedClient(req.session.userId);
+    const results = await searchPeople(oauth2Client, q);
+    res.json({ results });
+  } catch (err) {
+    console.error('failed to search contacts', err);
     res.status(400).json({ error: err.message });
   }
 });

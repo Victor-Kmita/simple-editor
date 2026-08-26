@@ -8,6 +8,8 @@ const SCOPES = [
   // per-file access only: granted just for files the user opens with this app
   // via the Drive "Open with" integration, no broad Drive access needed.
   'https://www.googleapis.com/auth/drive.file',
+  'https://www.googleapis.com/auth/contacts.readonly',
+  'https://www.googleapis.com/auth/directory.readonly',
 ];
 
 export function createOAuthClient() {

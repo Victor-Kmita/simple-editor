@@ -141,6 +141,12 @@ body.dragging { user-select: none; cursor: col-resize; }
   padding-left: 10px;
 }
 #share-add { display: flex; gap: 8px; margin-bottom: 16px; align-items: center; }
+#share-email-wrap { flex: 1; }
+#share-email-suggestions { left: 0; right: 0; max-height: 260px; overflow-y: auto; }
+.suggestion-item { display: flex; align-items: center; gap: 10px; }
+.suggestion-who { display: flex; flex-direction: column; min-width: 0; }
+.suggestion-name { font-weight: 500; }
+.suggestion-email { color: var(--text-2); font-size: 0.8125rem; }
 #share-email {
   flex: 1; padding: 10px 14px; font-family: inherit; font-size: 0.875rem;
   color: var(--text-1); border: 1px solid var(--border-1); border-radius: 4px;

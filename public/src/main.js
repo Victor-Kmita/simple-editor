@@ -438,6 +438,68 @@ const shareStatusEl = document.getElementById('share-status');
 
 let anyonePermission = null;
 
+const shareSuggestionsEl = document.getElementById('share-email-suggestions');
+let suggestTimer = null;
+let suggestSeq = 0;
+
+function hideSuggestions() {
+  shareSuggestionsEl.classList.add('hidden');
+  shareSuggestionsEl.innerHTML = '';
+}
+
+function renderSuggestions(results) {
+  shareSuggestionsEl.innerHTML = '';
+  if (!results.length) {
+    hideSuggestions();
+    return;
+  }
+  for (const { name, email } of results) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'menu-item suggestion-item';
+    const who = document.createElement('span');
+    who.className = 'suggestion-who';
+    const nameEl = document.createElement('span');
+    nameEl.className = 'suggestion-name';
+    nameEl.textContent = name;
+    const emailEl = document.createElement('span');
+    emailEl.className = 'suggestion-email';
+    emailEl.textContent = email;
+    who.append(nameEl, emailEl);
+    btn.append(avatarFor(name), who);
+    btn.addEventListener('click', () => {
+      shareEmailInput.value = email;
+      hideSuggestions();
+      shareEmailInput.focus();
+    });
+    shareSuggestionsEl.appendChild(btn);
+  }
+  shareSuggestionsEl.classList.remove('hidden');
+}
+
+async function fetchSuggestions(query) {
+  const seq = ++suggestSeq;
+  try {
+    const res = await fetch(`/api/contacts/search?q=${encodeURIComponent(query)}`);
+    if (!res.ok) return;
+    const { results } = await res.json();
+    if (seq !== suggestSeq || shareEmailInput.value.trim().length < 2) return;
+    renderSuggestions(results || []);
+  } catch {
+    /* suggestions are best-effort */
+  }
+}
+
+shareEmailInput.addEventListener('input', () => {
+  clearTimeout(suggestTimer);
+  const q = shareEmailInput.value.trim();
+  if (q.length < 2) {
+    hideSuggestions();
+    return;
+  }
+  suggestTimer = setTimeout(() => fetchSuggestions(q), 250);
+});
+
 function setShareStatus(text) {
   shareStatusEl.textContent = text;
 }
@@ -556,6 +618,8 @@ async function refreshPermissions() {
 
 shareForm.addEventListener('submit', async (e) => {
   e.preventDefault();
+  clearTimeout(suggestTimer);
+  hideSuggestions();
   const email = shareEmailInput.value.trim();
   if (!email) return;
   try {

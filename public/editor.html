@@ -125,7 +125,10 @@
       </div>
       <div class="modal-body">
         <form id="share-add">
-          <input id="share-email" type="email" placeholder="Add people by email" required />
+          <div class="dropdown" id="share-email-wrap">
+            <input id="share-email" type="email" placeholder="Add people by email" required autocomplete="off" />
+            <div id="share-email-suggestions" class="menu hidden"></div>
+          </div>
           <select id="share-add-role" class="role-select">
             <option value="reader">Viewer</option>
             <option value="commenter">Commenter</option>
