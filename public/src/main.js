@@ -36,8 +36,12 @@ function applySplit() {
   previewEl.style.display = collapsed === 'preview' ? 'none' : '';
   dividerEl.style.display = collapsed ? 'none' : '';
   editorPaneEl.style.flexBasis = collapsed === 'preview' ? '100%' : `${splitRatio * 100}%`;
-  toggleEditorBtn.textContent = collapsed === 'editor' ? 'Show editor' : 'Hide editor';
-  togglePreviewBtn.textContent = collapsed === 'preview' ? 'Show preview' : 'Hide preview';
+  const editorLabel = collapsed === 'editor' ? 'Show editor' : 'Hide editor';
+  const previewLabel = collapsed === 'preview' ? 'Show preview' : 'Hide preview';
+  toggleEditorBtn.title = editorLabel;
+  toggleEditorBtn.setAttribute('aria-label', editorLabel);
+  togglePreviewBtn.title = previewLabel;
+  togglePreviewBtn.setAttribute('aria-label', previewLabel);
   toggleEditorBtn.classList.toggle('active', collapsed === 'editor');
   togglePreviewBtn.classList.toggle('active', collapsed === 'preview');
 }
