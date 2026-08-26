@@ -271,9 +271,15 @@ function applyLinePrefix(prefix) {
   if (!view) return;
   const line = view.state.doc.lineAt(view.state.selection.main.from);
   if (line.text.startsWith(prefix)) {
-    view.dispatch({ changes: { from: line.from, to: line.from + prefix.length } });
+    view.dispatch({
+      changes: { from: line.from, to: line.from + prefix.length },
+      selection: { anchor: line.from },
+    });
   } else {
-    view.dispatch({ changes: { from: line.from, insert: prefix } });
+    view.dispatch({
+      changes: { from: line.from, insert: prefix },
+      selection: { anchor: line.from + prefix.length },
+    });
   }
   view.focus();
 }
