@@ -8,7 +8,14 @@ import {
   exchangeCodeForTokens,
   getAuthorizedClient,
 } from './auth.js';
-import { getFileMeta, assertEditableMarkdown, getFileContent, updateFileContent } from './drive.js';
+import {
+  getFileMeta,
+  assertEditableMarkdown,
+  getFileContent,
+  updateFileContent,
+  listRevisions,
+  getRevisionContent,
+} from './drive.js';
 
 const app = express();
 const PORT = process.env.PORT || 8787;
@@ -115,6 +122,40 @@ app.put('/api/file/:id', requireAuth, async (req, res) => {
   } catch (err) {
     console.error('failed to save file', err);
     res.status(400).json({ error: err.message });
+  }
+});
+
+app.get('/api/file/:id/revisions', requireAuth, async (req, res) => {
+  try {
+    const oauth2Client = await getAuthorizedClient(req.session.userId);
+    const revisions = await listRevisions(oauth2Client, req.params.id);
+    res.json({ revisions });
+  } catch (err) {
+    console.error('failed to list revisions', err);
+    res.status(err.code === 404 ? 404 : 400).json({ error: err.message });
+  }
+});
+
+app.get('/api/file/:id/revisions/:revisionId', requireAuth, async (req, res) => {
+  try {
+    const oauth2Client = await getAuthorizedClient(req.session.userId);
+    const content = await getRevisionContent(oauth2Client, req.params.id, req.params.revisionId);
+    res.json({ content });
+  } catch (err) {
+    console.error('failed to load revision', err);
+    res.status(err.code === 404 ? 404 : 400).json({ error: err.message });
+  }
+});
+
+app.post('/api/file/:id/revisions/:revisionId/restore', requireAuth, async (req, res) => {
+  try {
+    const oauth2Client = await getAuthorizedClient(req.session.userId);
+    const content = await getRevisionContent(oauth2Client, req.params.id, req.params.revisionId);
+    await updateFileContent(oauth2Client, req.params.id, content);
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('failed to restore revision', err);
+    res.status(err.code === 404 ? 404 : 400).json({ error: err.message });
   }
 });
 

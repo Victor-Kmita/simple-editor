@@ -140,6 +140,119 @@ async function save() {
   setDirty(false);
 }
 
+const historyBtn = document.getElementById('history-btn');
+const historyModal = document.getElementById('history-modal');
+const revisionListEl = document.getElementById('revision-list');
+const revisionPreviewEl = document.getElementById('revision-preview');
+
+function openModal(el) {
+  el.classList.remove('hidden');
+}
+function closeModal(el) {
+  el.classList.add('hidden');
+}
+document.querySelectorAll('.modal-close').forEach((btn) => {
+  btn.addEventListener('click', () => closeModal(document.getElementById(btn.dataset.close)));
+});
+document.querySelectorAll('.modal').forEach((m) => {
+  m.addEventListener('click', (e) => {
+    if (e.target === m) closeModal(m);
+  });
+});
+
+async function reloadFromDrive() {
+  const res = await fetch(`/api/file/${encodeURIComponent(fileId)}`);
+  if (!res.ok) return;
+  const file = await res.json();
+  originalContent = file.content;
+  view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: file.content } });
+  renderPreview(file.content);
+  setDirty(false);
+}
+
+function emptyItem(text) {
+  const li = document.createElement('li');
+  li.className = 'modal-empty';
+  li.textContent = text;
+  return li;
+}
+
+async function showRevision(revisionId, li) {
+  revisionListEl.querySelectorAll('li').forEach((el) => el.classList.remove('selected'));
+  li.classList.add('selected');
+  revisionPreviewEl.textContent = 'Loading...';
+  const res = await fetch(
+    `/api/file/${encodeURIComponent(fileId)}/revisions/${encodeURIComponent(revisionId)}`
+  );
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    revisionPreviewEl.textContent = err.error || `HTTP ${res.status}`;
+    return;
+  }
+  const { content } = await res.json();
+  revisionPreviewEl.innerHTML = md.render(content);
+}
+
+async function restoreRevision(revisionId) {
+  statusEl.textContent = 'Restoring...';
+  const res = await fetch(
+    `/api/file/${encodeURIComponent(fileId)}/revisions/${encodeURIComponent(revisionId)}/restore`,
+    { method: 'POST' }
+  );
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    statusEl.textContent = `Restore failed: ${err.error || res.status}`;
+    return;
+  }
+  closeModal(historyModal);
+  await reloadFromDrive();
+}
+
+async function openHistory() {
+  openModal(historyModal);
+  revisionListEl.innerHTML = '';
+  revisionPreviewEl.innerHTML = '';
+  revisionListEl.appendChild(emptyItem('Loading...'));
+
+  const res = await fetch(`/api/file/${encodeURIComponent(fileId)}/revisions`);
+  revisionListEl.innerHTML = '';
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    revisionListEl.appendChild(emptyItem(err.error || `HTTP ${res.status}`));
+    return;
+  }
+  const { revisions } = await res.json();
+  if (!revisions.length) {
+    revisionListEl.appendChild(emptyItem('No revisions'));
+    return;
+  }
+
+  for (const rev of revisions.slice().reverse()) {
+    const li = document.createElement('li');
+    const title = document.createElement('div');
+    title.textContent = new Date(rev.modifiedTime).toLocaleString();
+    const meta = document.createElement('div');
+    meta.className = 'revision-meta';
+    const who = rev.lastModifyingUser
+      ? rev.lastModifyingUser.displayName || rev.lastModifyingUser.emailAddress
+      : '';
+    const size = rev.size ? `${rev.size} B` : '';
+    meta.textContent = [who, size].filter(Boolean).join(' · ');
+    const restoreBtn = document.createElement('button');
+    restoreBtn.className = 'revision-restore';
+    restoreBtn.textContent = 'Restore';
+    restoreBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      restoreRevision(rev.id);
+    });
+    li.append(title, meta, restoreBtn);
+    li.addEventListener('click', () => showRevision(rev.id, li));
+    revisionListEl.appendChild(li);
+  }
+}
+
+historyBtn.addEventListener('click', openHistory);
+
 saveBtn.addEventListener('click', save);
 document.addEventListener('keydown', (e) => {
   if ((e.metaKey || e.ctrlKey) && e.key === 's') {

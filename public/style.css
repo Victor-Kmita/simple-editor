@@ -45,3 +45,38 @@ body.dragging { user-select: none; cursor: col-resize; }
   border-left: 3px solid #ccc;
   padding-left: 10px;
 }
+#history-btn { padding: 6px 10px; cursor: pointer; }
+.hidden { display: none !important; }
+.modal {
+  position: fixed; inset: 0; background: rgba(0, 0, 0, 0.4);
+  display: flex; align-items: center; justify-content: center; z-index: 100;
+}
+.modal-box {
+  background: #fff; border-radius: 8px; width: min(760px, 92vw);
+  max-height: 84vh; display: flex; flex-direction: column;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.25);
+}
+.modal-header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 12px 16px; border-bottom: 1px solid #ddd; font-weight: 600;
+}
+.modal-close {
+  border: none; background: none; font-size: 1.4em; line-height: 1;
+  cursor: pointer; color: #666; padding: 0 4px;
+}
+.modal-body { padding: 12px 16px; overflow: auto; }
+.history-body { display: flex; gap: 16px; min-height: 300px; }
+#revision-list {
+  list-style: none; margin: 0; padding: 0; flex: 0 0 260px;
+  overflow: auto; border-right: 1px solid #eee;
+}
+#revision-list li {
+  padding: 8px 10px; border-bottom: 1px solid #f0f0f0; cursor: pointer;
+  font-size: 0.9em;
+}
+#revision-list li:hover { background: #f5f7fa; }
+#revision-list li.selected { background: #e8f0fe; }
+.revision-meta { color: #666; font-size: 0.85em; }
+.revision-restore { margin-top: 6px; padding: 3px 10px; cursor: pointer; }
+#revision-preview { flex: 1; overflow: auto; min-width: 0; }
+.modal-empty { color: #888; padding: 8px; }
