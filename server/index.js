@@ -250,7 +250,13 @@ app.get('/api/contacts/search', requireAuth, async (req, res) => {
 });
 
 // --- Static frontend ---
-app.use(express.static(path.join(process.cwd(), 'public')));
+app.use(express.static(path.join(process.cwd(), 'public'), {
+  setHeaders: (res, filePath) => {
+    if (filePath.endsWith('.js') || filePath.endsWith('.css')) {
+      res.setHeader('Cache-Control', 'no-cache');
+    }
+  },
+}));
 
 app.get('/', (req, res) => {
   res.send('FlyHub MD Editor is running. Open a .md file from Google Drive with this app to use it.');
