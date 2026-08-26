@@ -1,6 +1,23 @@
 import { google } from 'googleapis';
 
-const MD_MIME_TYPES = new Set(['text/markdown', 'text/x-markdown', 'text/plain']);
+const EDITABLE_MIME_TYPES = new Set([
+  'text/markdown',
+  'text/x-markdown',
+  'text/plain',
+  'text/csv',
+  'application/json',
+  'application/x-yaml',
+  'application/yaml',
+  'text/yaml',
+  'text/x-yaml',
+]);
+
+const EDITABLE_EXTENSIONS = ['.md', '.markdown', '.txt', '.csv', '.json', '.yaml', '.yml'];
+
+function hasEditableExtension(name) {
+  const lower = String(name || '').toLowerCase();
+  return EDITABLE_EXTENSIONS.some((ext) => lower.endsWith(ext));
+}
 
 export async function getFileMeta(oauth2Client, fileId) {
   const drive = google.drive({ version: 'v3', auth: oauth2Client });
@@ -12,10 +29,10 @@ export async function getFileMeta(oauth2Client, fileId) {
   return data;
 }
 
-export async function assertEditableMarkdown(meta) {
-  if (!MD_MIME_TYPES.has(meta.mimeType)) {
+export async function assertEditableFile(meta) {
+  if (!EDITABLE_MIME_TYPES.has(meta.mimeType) && !hasEditableExtension(meta.name)) {
     throw new Error(
-      `Unsupported file type "${meta.mimeType}" for ${meta.name}. This app only handles plain-text/Markdown files.`
+      `Unsupported file type "${meta.mimeType}" for ${meta.name}. This app only handles plain-text files (md, txt, csv, json, yaml).`
     );
   }
 }

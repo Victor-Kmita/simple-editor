@@ -10,7 +10,7 @@ import {
 } from './auth.js';
 import {
   getFileMeta,
-  assertEditableMarkdown,
+  assertEditableFile,
   getFileContent,
   updateFileContent,
   listRevisions,
@@ -105,7 +105,7 @@ app.get('/api/file/:id', requireAuth, async (req, res) => {
   try {
     const oauth2Client = await getAuthorizedClient(req.session.userId);
     const meta = await getFileMeta(oauth2Client, req.params.id);
-    await assertEditableMarkdown(meta);
+    await assertEditableFile(meta);
     const content = await getFileContent(oauth2Client, req.params.id);
     res.json({
       id: meta.id,
@@ -128,7 +128,7 @@ app.put('/api/file/:id', requireAuth, async (req, res) => {
   try {
     const oauth2Client = await getAuthorizedClient(req.session.userId);
     const meta = await getFileMeta(oauth2Client, req.params.id);
-    await assertEditableMarkdown(meta);
+    await assertEditableFile(meta);
     await updateFileContent(oauth2Client, req.params.id, content);
     res.json({ ok: true });
   } catch (err) {
