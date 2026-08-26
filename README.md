@@ -1,9 +1,13 @@
-# md-drive-editor
+# FlyHub Simple Editor
 
-Версія: 3 (2026-08-24)
+Версія: 4 (2026-08-26)
 
-Google Workspace Drive UI integration for viewing and editing `.md` files
-without conversion to Google Docs. Open source frontend (CodeMirror 6,
+Simple Editor for MD, JSON, YAML, CSV, TXT files directly on Google Drive
+without conversion into a document. Could be used well when you need to sync
+your Workspace and Google Drive content. Let's call it business-as-a-code.
+
+Google Workspace Drive UI integration for viewing and editing plain-text
+files without conversion to Google Docs. Open source frontend (CodeMirror 6,
 markdown-it), Node/Express backend. Hosted entirely on Google Cloud (Cloud
 Run) rather than third-party infrastructure, so data and hosting stay inside
 one provider's perimeter instead of adding another company with access to it.
@@ -23,10 +27,19 @@ one provider's perimeter instead of adding another company with access to it.
 
 ## What's built
 
-- `server/` — Express app: OAuth login/callback, `/open` (Drive UI entry
-  point), `/api/file/:id` (GET/PUT raw content).
-- `public/` — CodeMirror 6 markdown editor + live preview, bundled locally
+- `server/` — Express app: OAuth login/callback, `/open` and `/new` (Drive UI
+  entry points), `/api/file/:id` (GET/PUT raw content), revisions and
+  permissions endpoints (version history, sharing), `/api/contacts/search`
+  (People API autocomplete for the share dialog).
+- `public/` — CodeMirror 6 editor with a live-preview markdown mode
+  (`public/src/livemd.js`), 4-way view mode (Plain/Markdown/Split/View),
+  format-styles menu, table insertion, word wrap, per-file-type language
+  highlighting (json/yaml via `@codemirror/language-data`), bundled locally
   with esbuild (no CDN at runtime).
+- Supported file types: `.md`/`.markdown` (full markdown experience), plus
+  `.txt`/`.csv`/`.json`/`.yaml`/`.yml` (plain editor, no preview pane, format
+  validated by mimeType with an extension fallback since Drive doesn't always
+  set a correct mimeType for these).
 - `server/tokenStore.js` — OAuth tokens in Firestore (`oauth_tokens`
   collection), not a local file: Cloud Run containers are stateless and can
   run multiple instances, so a local JSON file would not survive a restart or
@@ -34,9 +47,12 @@ one provider's perimeter instead of adding another company with access to it.
 - `Dockerfile` — used by Cloud Run's `--source` deploy (Cloud Build builds it
   automatically, no manual image push needed).
 
-Not built (out of scope of the original ask, flag if you want them):
-creating new files from the app, multi-file batch open, real-time
-collaborative editing, offline/conflict handling on concurrent edits.
+Not built yet: multi-file batch open, real-time collaborative editing,
+offline/conflict handling on concurrent edits, WYSIWYG editing (current
+"Markdown" mode dims syntax markers but keeps them visible; true WYSIWYG
+would need `Decoration.replace()` with cursor-aware hide/reveal), mobile
+browser support, renaming a file from the toolbar, recovering `.md`-named
+files that were accidentally converted to native Google Docs.
 
 ## Where things live (Google Cloud)
 
