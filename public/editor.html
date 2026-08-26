@@ -86,16 +86,25 @@
         <ul id="permission-list"></ul>
         <div id="link-access">
           <div class="link-access-title">General access</div>
-          <label>
-            <input type="checkbox" id="link-toggle" />
-            Anyone with the link
-          </label>
-          <select id="link-role" class="role-select">
-            <option value="reader">Viewer</option>
-            <option value="commenter">Commenter</option>
-            <option value="writer">Editor</option>
-          </select>
-          <button id="copy-link-btn" type="button">Copy link</button>
+          <div class="link-access-row">
+            <span class="link-badge">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/>
+                <path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>
+              </svg>
+            </span>
+            <span class="link-access-label">Anyone with the link</span>
+            <label class="switch">
+              <input type="checkbox" id="link-toggle" />
+              <span class="switch-track"><span class="switch-thumb"></span></span>
+            </label>
+            <select id="link-role" class="role-select">
+              <option value="reader">Viewer</option>
+              <option value="commenter">Commenter</option>
+              <option value="writer">Editor</option>
+            </select>
+            <button id="copy-link-btn" type="button" class="text-btn">Copy link</button>
+          </div>
         </div>
         <div id="share-status"></div>
       </div>
