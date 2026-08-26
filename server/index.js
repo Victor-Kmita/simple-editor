@@ -129,7 +129,7 @@ app.put('/api/file/:id', requireAuth, async (req, res) => {
     const oauth2Client = await getAuthorizedClient(req.session.userId);
     const meta = await getFileMeta(oauth2Client, req.params.id);
     await assertEditableFile(meta);
-    await updateFileContent(oauth2Client, req.params.id, content);
+    await updateFileContent(oauth2Client, req.params.id, content, meta.mimeType);
     res.json({ ok: true });
   } catch (err) {
     console.error('failed to save file', err);
@@ -162,8 +162,11 @@ app.get('/api/file/:id/revisions/:revisionId', requireAuth, async (req, res) => 
 app.post('/api/file/:id/revisions/:revisionId/restore', requireAuth, async (req, res) => {
   try {
     const oauth2Client = await getAuthorizedClient(req.session.userId);
-    const content = await getRevisionContent(oauth2Client, req.params.id, req.params.revisionId);
-    await updateFileContent(oauth2Client, req.params.id, content);
+    const [meta, content] = await Promise.all([
+      getFileMeta(oauth2Client, req.params.id),
+      getRevisionContent(oauth2Client, req.params.id, req.params.revisionId),
+    ]);
+    await updateFileContent(oauth2Client, req.params.id, content, meta.mimeType);
     res.json({ ok: true });
   } catch (err) {
     console.error('failed to restore revision', err);

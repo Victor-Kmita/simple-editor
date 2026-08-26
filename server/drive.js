@@ -108,12 +108,14 @@ export async function updatePermissionRole(oauth2Client, fileId, permissionId, r
 // Drive API v3 files.update never converts format on its own (that only
 // happens through the Drive UI's explicit "Open with Google Docs" action),
 // so writing raw text back here keeps the file's original mimeType intact.
-export async function updateFileContent(oauth2Client, fileId, content) {
+// media.mimeType still has to match the file's real type: it is the one
+// piece of the update Drive actually uses to interpret the uploaded bytes.
+export async function updateFileContent(oauth2Client, fileId, content, mimeType) {
   const drive = google.drive({ version: 'v3', auth: oauth2Client });
   await drive.files.update({
     fileId,
     media: {
-      mimeType: 'text/markdown',
+      mimeType: mimeType || 'text/plain',
       body: content,
     },
     fields: 'id, modifiedTime',
