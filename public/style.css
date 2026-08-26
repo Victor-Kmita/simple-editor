@@ -116,6 +116,8 @@ body.dragging { user-select: none; cursor: col-resize; }
 .cm-md-h1 .cm-md-marker, .cm-md-h2 .cm-md-marker, .cm-md-h3 .cm-md-marker,
 .cm-md-h4 .cm-md-marker, .cm-md-h5 .cm-md-marker, .cm-md-h6 .cm-md-marker {
   font-size: 0.85rem;
+  font-weight: normal;
+  color: #9aa0a6;
 }
 .cm-md-strong { font-weight: 700; }
 .cm-md-em { font-style: italic; }
