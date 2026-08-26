@@ -68,6 +68,19 @@ body {
   border-left: 3px solid var(--border-1); padding-left: 8px;
 }
 .fmt-list { color: var(--text-1); }
+#table-menu { min-width: 0; padding: 12px; }
+#table-grid {
+  display: grid; grid-template-columns: repeat(6, 20px); gap: 4px;
+}
+.grid-cell {
+  width: 20px; height: 20px; padding: 0; cursor: pointer;
+  border: 1px solid var(--border-1); border-radius: 3px; background: var(--surface);
+}
+.grid-cell.on { background: var(--accent-soft); border-color: var(--accent); }
+#table-grid-label {
+  text-align: center; margin-top: 10px;
+  font-size: 0.8125rem; color: var(--text-2); white-space: nowrap;
+}
 .filled-btn {
   border: none; border-radius: 18px; height: 36px; padding: 0 24px;
   background: var(--accent); color: #fff; cursor: pointer;

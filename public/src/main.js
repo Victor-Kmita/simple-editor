@@ -2,6 +2,7 @@ import { EditorView, keymap } from '@codemirror/view';
 import { EditorState, EditorSelection } from '@codemirror/state';
 import { basicSetup } from 'codemirror';
 import { markdown } from '@codemirror/lang-markdown';
+import { Table } from '@lezer/markdown';
 import { languages } from '@codemirror/language-data';
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import MarkdownIt from 'markdown-it';
@@ -110,7 +111,7 @@ async function loadFile() {
         basicSetup,
         history(),
         keymap.of([...defaultKeymap, ...historyKeymap]),
-        markdown({ codeLanguages: languages }),
+        markdown({ codeLanguages: languages, extensions: [Table] }),
         EditorView.lineWrapping,
         liveMarkdown,
         updateListener,
@@ -207,6 +208,56 @@ formatMenu.querySelectorAll('[data-prefix]').forEach((btn) => {
 document.addEventListener('click', (e) => {
   if (!e.target.closest('.dropdown')) closeMenus();
 });
+
+const GRID_SIZE = 6;
+const tableBtn = document.getElementById('table-btn');
+const tableMenu = document.getElementById('table-menu');
+const tableGrid = document.getElementById('table-grid');
+const tableGridLabel = document.getElementById('table-grid-label');
+
+function insertTable(cols, rows) {
+  if (!view) return;
+  const headerCells = Array.from({ length: cols }, (_, i) => `Header ${i + 1}`);
+  const lines = [
+    `| ${headerCells.join(' | ')} |`,
+    `|${' --- |'.repeat(cols)}`,
+    ...Array.from({ length: rows }, () => `|${'   |'.repeat(cols)}`),
+  ];
+  const line = view.state.doc.lineAt(view.state.selection.main.head);
+  const prefix = line.length ? '\n\n' : '';
+  view.dispatch({
+    changes: { from: line.to, insert: `${prefix}${lines.join('\n')}\n` },
+    selection: { anchor: line.to + prefix.length + 2 },
+  });
+  view.focus();
+}
+
+for (let r = 1; r <= GRID_SIZE; r++) {
+  for (let c = 1; c <= GRID_SIZE; c++) {
+    const cell = document.createElement('button');
+    cell.className = 'grid-cell';
+    cell.dataset.cols = c;
+    cell.dataset.rows = r;
+    cell.setAttribute('aria-label', `${c} x ${r} table`);
+    cell.addEventListener('mouseenter', () => {
+      tableGrid.querySelectorAll('.grid-cell').forEach((el) => {
+        el.classList.toggle('on', el.dataset.cols <= c && el.dataset.rows <= r);
+      });
+      tableGridLabel.textContent = `${c} × ${r}`;
+    });
+    cell.addEventListener('click', () => {
+      insertTable(c, r);
+      closeMenus();
+    });
+    tableGrid.appendChild(cell);
+  }
+}
+tableGrid.addEventListener('mouseleave', () => {
+  tableGrid.querySelectorAll('.grid-cell').forEach((el) => el.classList.remove('on'));
+  tableGridLabel.textContent = 'Insert table';
+});
+
+tableBtn.addEventListener('click', () => toggleMenu(tableMenu));
 
 const historyBtn = document.getElementById('history-btn');
 const historyModal = document.getElementById('history-modal');

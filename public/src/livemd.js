@@ -22,6 +22,7 @@ const MARKER_NODES = new Set([
   'ListMark',
   'TaskMarker',
   'StrikethroughMark',
+  'TableDelimiter',
 ]);
 
 function buildDecorations(view) {
@@ -48,6 +49,7 @@ function buildDecorations(view) {
         }
 
         switch (name) {
+          case 'TableHeader':
           case 'StrongEmphasis':
             decos.push(strong.range(node.from, node.to));
             break;
