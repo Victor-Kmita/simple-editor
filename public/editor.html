@@ -10,6 +10,7 @@
   <header id="toolbar">
     <span id="filename">Loading...</span>
     <span id="status"></span>
+    <button id="share-btn">Share</button>
     <button id="history-btn">History</button>
     <button id="toggle-editor-btn" class="pane-toggle">Hide editor</button>
     <button id="toggle-preview-btn" class="pane-toggle">Hide preview</button>
@@ -29,6 +30,40 @@
       <div class="modal-body history-body">
         <ul id="revision-list"></ul>
         <div id="revision-preview" class="markdown-preview"></div>
+      </div>
+    </div>
+  </div>
+  <div id="share-modal" class="modal hidden">
+    <div class="modal-box">
+      <div class="modal-header">
+        <span>Share</span>
+        <button class="modal-close" data-close="share-modal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <form id="share-add">
+          <input id="share-email" type="email" placeholder="Add people by email" required />
+          <select id="share-add-role">
+            <option value="reader">Viewer</option>
+            <option value="commenter">Commenter</option>
+            <option value="writer" selected>Editor</option>
+          </select>
+          <button type="submit">Add</button>
+        </form>
+        <ul id="permission-list"></ul>
+        <div id="link-access">
+          <div class="link-access-title">General access</div>
+          <label>
+            <input type="checkbox" id="link-toggle" />
+            Anyone with the link
+          </label>
+          <select id="link-role">
+            <option value="reader">Viewer</option>
+            <option value="commenter">Commenter</option>
+            <option value="writer">Editor</option>
+          </select>
+          <button id="copy-link-btn" type="button">Copy link</button>
+        </div>
+        <div id="share-status"></div>
       </div>
     </div>
   </div>

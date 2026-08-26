@@ -253,6 +253,205 @@ async function openHistory() {
 
 historyBtn.addEventListener('click', openHistory);
 
+const shareBtn = document.getElementById('share-btn');
+const shareModal = document.getElementById('share-modal');
+const permissionListEl = document.getElementById('permission-list');
+const shareForm = document.getElementById('share-add');
+const shareEmailInput = document.getElementById('share-email');
+const shareAddRole = document.getElementById('share-add-role');
+const linkToggle = document.getElementById('link-toggle');
+const linkRole = document.getElementById('link-role');
+const copyLinkBtn = document.getElementById('copy-link-btn');
+const shareStatusEl = document.getElementById('share-status');
+
+let anyonePermission = null;
+
+function setShareStatus(text) {
+  shareStatusEl.textContent = text;
+}
+
+async function shareRequest(path, options) {
+  const res = await fetch(path, options);
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || `HTTP ${res.status}`);
+  }
+  return res.json();
+}
+
+function renderPermissionRow(perm) {
+  const li = document.createElement('li');
+  const who = document.createElement('div');
+  who.className = 'permission-who';
+  const name = document.createElement('div');
+  name.className = 'permission-name';
+  name.textContent = perm.displayName || perm.emailAddress || perm.type;
+  who.appendChild(name);
+  if (perm.emailAddress && perm.displayName) {
+    const email = document.createElement('div');
+    email.className = 'permission-email';
+    email.textContent = perm.emailAddress;
+    who.appendChild(email);
+  }
+  li.appendChild(who);
+
+  if (perm.role === 'owner') {
+    const owner = document.createElement('span');
+    owner.className = 'permission-email';
+    owner.textContent = 'Owner';
+    li.appendChild(owner);
+  } else {
+    const roleSelect = document.createElement('select');
+    for (const [value, label] of [
+      ['reader', 'Viewer'],
+      ['commenter', 'Commenter'],
+      ['writer', 'Editor'],
+    ]) {
+      const opt = document.createElement('option');
+      opt.value = value;
+      opt.textContent = label;
+      roleSelect.appendChild(opt);
+    }
+    roleSelect.value = perm.role;
+    roleSelect.addEventListener('change', async () => {
+      try {
+        await shareRequest(
+          `/api/file/${encodeURIComponent(fileId)}/permissions/${encodeURIComponent(perm.id)}`,
+          {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ role: roleSelect.value }),
+          }
+        );
+        setShareStatus('Role updated');
+      } catch (err) {
+        setShareStatus(`Failed to update role: ${err.message}`);
+        refreshPermissions();
+      }
+    });
+    li.appendChild(roleSelect);
+
+    const removeBtn = document.createElement('button');
+    removeBtn.className = 'permission-remove';
+    removeBtn.textContent = '×';
+    removeBtn.title = 'Remove access';
+    removeBtn.addEventListener('click', async () => {
+      try {
+        await shareRequest(
+          `/api/file/${encodeURIComponent(fileId)}/permissions/${encodeURIComponent(perm.id)}`,
+          { method: 'DELETE' }
+        );
+        setShareStatus('Access removed');
+        refreshPermissions();
+      } catch (err) {
+        setShareStatus(`Failed to remove access: ${err.message}`);
+      }
+    });
+    li.appendChild(removeBtn);
+  }
+  return li;
+}
+
+async function refreshPermissions() {
+  permissionListEl.innerHTML = '';
+  permissionListEl.appendChild(emptyItem('Loading...'));
+  try {
+    const { permissions } = await shareRequest(
+      `/api/file/${encodeURIComponent(fileId)}/permissions`
+    );
+    permissionListEl.innerHTML = '';
+    anyonePermission = permissions.find((p) => p.type === 'anyone') || null;
+    linkToggle.checked = !!anyonePermission;
+    linkRole.disabled = !anyonePermission;
+    if (anyonePermission) linkRole.value = anyonePermission.role;
+
+    const people = permissions.filter((p) => p.type !== 'anyone');
+    if (!people.length) {
+      permissionListEl.appendChild(emptyItem('No one has direct access'));
+    }
+    for (const perm of people) {
+      permissionListEl.appendChild(renderPermissionRow(perm));
+    }
+  } catch (err) {
+    permissionListEl.innerHTML = '';
+    permissionListEl.appendChild(emptyItem(`Failed to load: ${err.message}`));
+  }
+}
+
+shareForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const email = shareEmailInput.value.trim();
+  if (!email) return;
+  try {
+    await shareRequest(`/api/file/${encodeURIComponent(fileId)}/permissions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, role: shareAddRole.value }),
+    });
+    shareEmailInput.value = '';
+    setShareStatus(`Shared with ${email}`);
+    refreshPermissions();
+  } catch (err) {
+    setShareStatus(`Failed to share: ${err.message}`);
+  }
+});
+
+linkToggle.addEventListener('change', async () => {
+  try {
+    if (linkToggle.checked) {
+      await shareRequest(`/api/file/${encodeURIComponent(fileId)}/permissions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: 'anyone', role: linkRole.value }),
+      });
+      setShareStatus('Link access enabled');
+    } else if (anyonePermission) {
+      await shareRequest(
+        `/api/file/${encodeURIComponent(fileId)}/permissions/${encodeURIComponent(anyonePermission.id)}`,
+        { method: 'DELETE' }
+      );
+      setShareStatus('Link access disabled');
+    }
+  } catch (err) {
+    setShareStatus(`Failed to change link access: ${err.message}`);
+  }
+  refreshPermissions();
+});
+
+linkRole.addEventListener('change', async () => {
+  if (!anyonePermission) return;
+  try {
+    await shareRequest(
+      `/api/file/${encodeURIComponent(fileId)}/permissions/${encodeURIComponent(anyonePermission.id)}`,
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ role: linkRole.value }),
+      }
+    );
+    setShareStatus('Link role updated');
+  } catch (err) {
+    setShareStatus(`Failed to update link role: ${err.message}`);
+    refreshPermissions();
+  }
+});
+
+copyLinkBtn.addEventListener('click', async () => {
+  const link = `https://drive.google.com/file/d/${fileId}/view`;
+  try {
+    await navigator.clipboard.writeText(link);
+    setShareStatus('Link copied');
+  } catch {
+    setShareStatus(link);
+  }
+});
+
+shareBtn.addEventListener('click', () => {
+  setShareStatus('');
+  openModal(shareModal);
+  refreshPermissions();
+});
+
 saveBtn.addEventListener('click', save);
 document.addEventListener('keydown', (e) => {
   if ((e.metaKey || e.ctrlKey) && e.key === 's') {

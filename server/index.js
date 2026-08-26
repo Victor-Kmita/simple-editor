@@ -15,6 +15,10 @@ import {
   updateFileContent,
   listRevisions,
   getRevisionContent,
+  listPermissions,
+  addPermission,
+  removePermission,
+  updatePermissionRole,
 } from './drive.js';
 
 const app = express();
@@ -156,6 +160,70 @@ app.post('/api/file/:id/revisions/:revisionId/restore', requireAuth, async (req,
   } catch (err) {
     console.error('failed to restore revision', err);
     res.status(err.code === 404 ? 404 : 400).json({ error: err.message });
+  }
+});
+
+const PERMISSION_ROLES = new Set(['reader', 'commenter', 'writer']);
+
+app.get('/api/file/:id/permissions', requireAuth, async (req, res) => {
+  try {
+    const oauth2Client = await getAuthorizedClient(req.session.userId);
+    const permissions = await listPermissions(oauth2Client, req.params.id);
+    res.json({ permissions });
+  } catch (err) {
+    console.error('failed to list permissions', err);
+    res.status(err.code === 404 ? 404 : 400).json({ error: err.message });
+  }
+});
+
+app.post('/api/file/:id/permissions', requireAuth, async (req, res) => {
+  const { email, role, type } = req.body;
+  if (!PERMISSION_ROLES.has(role)) {
+    return res.status(400).json({ error: 'role must be reader, commenter or writer' });
+  }
+  if (type !== 'anyone' && (typeof email !== 'string' || !email.includes('@'))) {
+    return res.status(400).json({ error: 'email is required' });
+  }
+
+  try {
+    const oauth2Client = await getAuthorizedClient(req.session.userId);
+    const permission = await addPermission(oauth2Client, req.params.id, { type, role, email });
+    res.json({ permission });
+  } catch (err) {
+    console.error('failed to add permission', err);
+    res.status(400).json({ error: err.message });
+  }
+});
+
+app.patch('/api/file/:id/permissions/:permissionId', requireAuth, async (req, res) => {
+  const { role } = req.body;
+  if (!PERMISSION_ROLES.has(role)) {
+    return res.status(400).json({ error: 'role must be reader, commenter or writer' });
+  }
+
+  try {
+    const oauth2Client = await getAuthorizedClient(req.session.userId);
+    const permission = await updatePermissionRole(
+      oauth2Client,
+      req.params.id,
+      req.params.permissionId,
+      role
+    );
+    res.json({ permission });
+  } catch (err) {
+    console.error('failed to update permission', err);
+    res.status(400).json({ error: err.message });
+  }
+});
+
+app.delete('/api/file/:id/permissions/:permissionId', requireAuth, async (req, res) => {
+  try {
+    const oauth2Client = await getAuthorizedClient(req.session.userId);
+    await removePermission(oauth2Client, req.params.id, req.params.permissionId);
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('failed to remove permission', err);
+    res.status(400).json({ error: err.message });
   }
 });
 

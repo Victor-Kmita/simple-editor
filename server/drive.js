@@ -46,6 +46,44 @@ export async function getRevisionContent(oauth2Client, fileId, revisionId) {
   return data;
 }
 
+export async function listPermissions(oauth2Client, fileId) {
+  const drive = google.drive({ version: 'v3', auth: oauth2Client });
+  const { data } = await drive.permissions.list({
+    fileId,
+    fields: 'permissions(id, type, role, emailAddress, displayName)',
+  });
+  return data.permissions || [];
+}
+
+export async function addPermission(oauth2Client, fileId, { type, role, email }) {
+  const drive = google.drive({ version: 'v3', auth: oauth2Client });
+  const requestBody =
+    type === 'anyone' ? { type: 'anyone', role } : { type: 'user', role, emailAddress: email };
+  const { data } = await drive.permissions.create({
+    fileId,
+    sendNotificationEmail: type !== 'anyone',
+    requestBody,
+    fields: 'id, type, role, emailAddress, displayName',
+  });
+  return data;
+}
+
+export async function removePermission(oauth2Client, fileId, permissionId) {
+  const drive = google.drive({ version: 'v3', auth: oauth2Client });
+  await drive.permissions.delete({ fileId, permissionId });
+}
+
+export async function updatePermissionRole(oauth2Client, fileId, permissionId, role) {
+  const drive = google.drive({ version: 'v3', auth: oauth2Client });
+  const { data } = await drive.permissions.update({
+    fileId,
+    permissionId,
+    requestBody: { role },
+    fields: 'id, type, role, emailAddress, displayName',
+  });
+  return data;
+}
+
 // Drive API v3 files.update never converts format on its own (that only
 // happens through the Drive UI's explicit "Open with Google Docs" action),
 // so writing raw text back here keeps the file's original mimeType intact.
