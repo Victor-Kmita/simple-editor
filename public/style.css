@@ -25,7 +25,7 @@ body {
 }
 #doc-icon {
   flex: none; display: inline-flex; align-items: center;
-  color: var(--text-2); margin: 0 2px 0 4px;
+  color: var(--text-1); margin: 0 2px 0 4px;
 }
 #doc-icon svg { width: 22px; height: 22px; }
 #filename {
