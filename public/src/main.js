@@ -15,6 +15,8 @@ const params = new URLSearchParams(location.search);
 const fileId = params.get('fileId');
 
 const filenameEl = document.getElementById('filename');
+const docIconFallbackEl = document.getElementById('doc-icon-fallback');
+const docIconImgEl = document.getElementById('doc-icon-img');
 const statusEl = document.getElementById('status');
 const saveBtn = document.getElementById('save-btn');
 const previewEl = document.getElementById('preview-pane');
@@ -207,6 +209,15 @@ async function loadFile() {
   filenameEl.value = file.name;
   filenameEl.disabled = false;
   syncFilenameSize();
+  if (file.iconLink) {
+    docIconImgEl.onerror = () => {
+      docIconImgEl.hidden = true;
+      docIconFallbackEl.hidden = false;
+    };
+    docIconImgEl.src = file.iconLink;
+    docIconImgEl.hidden = false;
+    docIconFallbackEl.hidden = true;
+  }
   parentFolderId = file.parentId || null;
   folderBtn.disabled = !parentFolderId;
   const folderLabel = parentFolderId ? 'Open folder in Drive' : 'Location unavailable';

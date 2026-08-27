@@ -143,6 +143,7 @@ app.get('/api/file/:id', requireAuth, async (req, res) => {
       mimeType: meta.mimeType,
       modifiedTime: meta.modifiedTime,
       parentId: (meta.parents && meta.parents[0]) || null,
+      iconLink: meta.iconLink || null,
       content,
     });
   } catch (err) {

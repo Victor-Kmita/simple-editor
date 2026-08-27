@@ -23,7 +23,7 @@ export async function getFileMeta(oauth2Client, fileId) {
   const drive = google.drive({ version: 'v3', auth: oauth2Client });
   const { data } = await drive.files.get({
     fileId,
-    fields: 'id, name, mimeType, modifiedTime, parents',
+    fields: 'id, name, mimeType, modifiedTime, parents, iconLink',
     supportsAllDrives: true,
   });
   return data;
