@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseDocument } from 'yaml';
 import { parseCardFile, applyDiffOps } from './cardDocument.js';
+import { diffCard } from './cardDiff.js';
 
 test('recognizes a .yaml file with a known kind', () => {
   const result = parseCardFile('john.yaml', 'text/yaml', 'kind: contact\nname: John\n');
@@ -58,4 +59,43 @@ test('applyDiffOps appends and removes array items', () => {
   const out = doc.toString();
   assert.equal(out.includes('a@b.com'), false);
   assert.equal(out.includes('c@d.com'), true);
+});
+
+test('applyDiffOps converts an inserted object to a real node so a later nested edit does not throw', () => {
+  // Regression: doc.addIn(path, plainObject) stored the plain object
+  // unconverted, so a later doc.setIn(...) targeting a field inside that
+  // new item failed to descend into it ("Expected YAML collection").
+  const doc = parseDocument([
+    'kind: contact',
+    'name: Test Person',
+    'emails:',
+    '  - type: work',
+    '    value: test@example.com',
+  ].join('\n') + '\n');
+
+  let lastValue = { emails: [{ type: 'work', value: 'test@example.com' }] };
+
+  // Simulates clicking "Add Email".
+  const afterAdd = {
+    emails: [
+      { type: 'work', value: 'test@example.com' },
+      { type: 'work', value: '' },
+    ],
+  };
+  applyDiffOps(doc, diffCard(lastValue, afterAdd));
+  lastValue = afterAdd;
+
+  // Simulates editing the new item's Type dropdown.
+  const afterEdit = {
+    emails: [
+      { type: 'work', value: 'test@example.com' },
+      { type: 'personal', value: '' },
+    ],
+  };
+  assert.doesNotThrow(() => applyDiffOps(doc, diffCard(lastValue, afterEdit)));
+
+  const out = doc.toString();
+  assert.match(out, /type: work/);
+  assert.match(out, /value: test@example\.com/);
+  assert.match(out, /type: personal/);
 });

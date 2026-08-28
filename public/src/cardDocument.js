@@ -34,7 +34,7 @@ export function applyDiffOps(doc, ops) {
     if (op.type === 'set') {
       doc.setIn(op.path, op.value);
     } else if (op.type === 'insert') {
-      doc.addIn(op.path, op.value);
+      doc.addIn(op.path, doc.createNode(op.value));
     } else if (op.type === 'remove') {
       doc.deleteIn([...op.path, op.index]);
     }
