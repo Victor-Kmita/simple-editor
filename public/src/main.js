@@ -40,6 +40,12 @@ let rawViewActive = false;
 
 const AUTOSAVE_DELAY = 2000;
 
+const NEW_CONTACT_TEMPLATE = [
+  'kind: contact', 'name: ""', 'org: ""', 'title: ""', 'emails: []',
+  'phones: []', 'address: ""', 'birthday: ""', 'notes: ""', 'urls: []',
+  'socialProfiles: []', 'photo: ""', 'lastContactDate: ""', 'nextFollowUp: ""',
+].join('\n') + '\n';
+
 const SPLIT_KEY = 'md-editor:pane-split';
 let splitRatio = parseFloat(localStorage.getItem(SPLIT_KEY));
 if (!(splitRatio >= 0.1 && splitRatio <= 0.9)) splitRatio = 0.5;
@@ -879,6 +885,15 @@ rawToggleBtn.addEventListener('click', () => {
   rawViewActive = !rawViewActive;
   rawToggleBtn.classList.toggle('active', rawViewActive);
   applyLayout();
+});
+
+newCardBtn.addEventListener('click', () => {
+  if (!parentFolderId) return;
+  const url = `/new?folderId=${encodeURIComponent(parentFolderId)}` +
+    `&name=${encodeURIComponent('New Contact.yaml')}` +
+    `&mimeType=${encodeURIComponent('text/yaml')}` +
+    `&content=${encodeURIComponent(NEW_CONTACT_TEMPLATE)}`;
+  window.open(url, '_blank');
 });
 
 saveBtn.addEventListener('click', save);
