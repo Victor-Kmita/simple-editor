@@ -32,7 +32,12 @@ function diffArray(oldArr, newArr, path, ops) {
     return;
   }
   // newArr is shorter: match remaining new items against old ones in
-  // order; unmatched old items are the ones that were removed.
+  // order; unmatched old items are the ones that were removed. There is
+  // no identity key on array items, so if a surviving item was ALSO
+  // edited in the same batch as an unrelated removal, matching can't
+  // tell "edited" apart from "removed, and a different item inserted
+  // here" — that ambiguous case falls back to remove+insert (loses the
+  // edited item's YAML comment, but never loses its data).
   let ni = 0;
   const removedIndices = [];
   for (let oi = 0; oi < oldArr.length; oi++) {
@@ -42,10 +47,11 @@ function diffArray(oldArr, newArr, path, ops) {
       removedIndices.push(oi);
     }
   }
-  // Emit removals highest-index-first so earlier indices in this same
-  // batch stay valid as they're applied.
   for (const oi of removedIndices.slice().reverse()) {
     ops.push({ type: 'remove', path, index: oi });
+  }
+  for (let i = ni; i < newArr.length; i++) {
+    ops.push({ type: 'insert', path, value: newArr[i] });
   }
 }
 

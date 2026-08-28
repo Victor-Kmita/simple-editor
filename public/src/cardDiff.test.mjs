@@ -44,3 +44,24 @@ test('detects a removed array item by position', () => {
   const ops = diffCard(oldValue, newValue);
   assert.deepEqual(ops, [{ type: 'remove', path: ['emails'], index: 0 }]);
 });
+
+test('emits multi-item removals in reverse index order', () => {
+  const oldValue = { items: [{ a: 1 }, { b: 2 }, { c: 3 }] };
+  const newValue = { items: [{ b: 2 }] };
+  const ops = diffCard(oldValue, newValue);
+  assert.deepEqual(ops, [
+    { type: 'remove', path: ['items'], index: 2 },
+    { type: 'remove', path: ['items'], index: 0 },
+  ]);
+});
+
+test('fixes data-loss bug when removal and insertion occur in same batch', () => {
+  const oldValue = { list: ['A', 'B', 'C'] };
+  const newValue = { list: ['A', 'C2'] };
+  const ops = diffCard(oldValue, newValue);
+  assert.deepEqual(ops, [
+    { type: 'remove', path: ['list'], index: 2 },
+    { type: 'remove', path: ['list'], index: 1 },
+    { type: 'insert', path: ['list'], value: 'C2' },
+  ]);
+});
