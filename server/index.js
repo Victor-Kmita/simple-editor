@@ -113,14 +113,19 @@ app.get('/new', requireAuth, async (req, res) => {
   } catch {
     folderId = undefined;
   }
+  folderId = folderId || (typeof req.query.folderId === 'string' ? req.query.folderId : undefined);
+
+  const name = typeof req.query.name === 'string' ? req.query.name : 'Untitled.md';
+  const mimeType = typeof req.query.mimeType === 'string' ? req.query.mimeType : 'text/markdown';
+  const content = typeof req.query.content === 'string' ? req.query.content : '';
 
   try {
     const oauth2Client = await getAuthorizedClient(req.session.userId);
     const newFile = await createFile(oauth2Client, {
-      name: 'Untitled.md',
+      name,
       parentId: folderId,
-      mimeType: 'text/markdown',
-      content: '',
+      mimeType,
+      content,
     });
     res.redirect(`/editor.html?fileId=${encodeURIComponent(newFile.id)}`);
   } catch (err) {
