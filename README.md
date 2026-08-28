@@ -1,6 +1,6 @@
 # FlyHub Simple Editor
 
-Версія: 4 (2026-08-26)
+Версія: 5 (2026-08-27)
 
 Simple Editor for MD, JSON, YAML, CSV, TXT files directly on Google Drive
 without conversion into a document. Could be used well when you need to sync
@@ -133,6 +133,12 @@ Cloud Build needs the default compute service account
 `roles/artifactregistry.writer` on the project, newly created GCP projects
 don't grant these by default any more. Already set up here; only relevant if
 recreating the project from scratch.
+
+## Deployment docs
+
+Full walkthrough of standing this up on Google Cloud, plus the auth-loop and
+Shared Drive bugs found after the first deploy and how they were diagnosed:
+[github.com/Victor-Kmita/simple-editor/wiki](https://github.com/Victor-Kmita/simple-editor/wiki).
 
 ## What's left
 
