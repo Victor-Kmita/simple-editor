@@ -276,3 +276,34 @@ body.dragging { user-select: none; cursor: col-resize; }
 .revision-restore { margin-top: 4px; height: 28px; padding: 0 10px; font-size: 0.8125rem; }
 #revision-preview { flex: 1; overflow: auto; min-width: 0; }
 .modal-empty { color: var(--text-3); padding: 8px; font-size: 0.875rem; }
+#card-pane {
+  display: none; overflow: auto; padding: 24px 32px;
+  max-width: 640px; margin: 0 auto;
+}
+#card-pane .je-header.je-object__title { display: none; }
+#card-pane .je-header {
+  font-size: 0.9375rem; font-weight: 500; color: var(--text-1);
+  margin: 20px 0 8px; padding-bottom: 4px; border-bottom: 1px solid var(--border-2);
+}
+#card-pane .je-indented-panel { padding-left: 0; }
+#card-pane .row { margin-bottom: 14px; }
+#card-pane .je-form-input-label {
+  display: block; font-size: 0.8125rem; color: var(--text-2); margin-bottom: 4px;
+}
+#card-pane input[type="text"],
+#card-pane textarea {
+  width: 100%; box-sizing: border-box; font: inherit; color: var(--text-1);
+  border: 1px solid var(--border-1); border-radius: 4px; padding: 8px 10px;
+  background: var(--surface);
+}
+#card-pane input[type="text"]:focus,
+#card-pane textarea:focus {
+  outline: none; border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent);
+}
+#card-pane .errmsg { color: var(--error); font-size: 0.8125rem; margin-top: 4px; }
+#card-pane button[class^="json-editor-btn-"] {
+  font: inherit; font-size: 0.8125rem; color: var(--accent);
+  background: transparent; border: 1px solid var(--border-1); border-radius: 4px;
+  padding: 4px 10px; cursor: pointer; margin: 4px 4px 4px 0;
+}
+#card-pane button[class^="json-editor-btn-"]:hover { background: var(--hover-1); }
