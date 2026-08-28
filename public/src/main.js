@@ -480,6 +480,20 @@ async function reloadFromDrive() {
   originalContent = file.content;
   view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: file.content } });
   if (fileKind === 'markdown') renderPreview(file.content);
+
+  if (fileKind === 'schema-card') {
+    const parsedCard = parseCardFile(file.name, file.mimeType, file.content);
+    if (parsedCard) {
+      cardEditor.loadDocument(parsedCard.doc);
+    } else {
+      // The restored revision predates the kind: field or lost its shape —
+      // fall back to raw text so the user isn't shown a stale/empty form.
+      fileKind = 'other';
+      rawViewActive = true;
+      applyLayout();
+    }
+  }
+
   setDirty(false);
 }
 
