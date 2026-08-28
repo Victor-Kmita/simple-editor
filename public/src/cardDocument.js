@@ -23,7 +23,7 @@ export function parseCardFile(name, mimeType, text) {
   if (doc.errors && doc.errors.length) return null;
 
   const kind = doc.getIn(['kind']);
-  const schema = SCHEMA_REGISTRY[kind];
+  const schema = Object.prototype.hasOwnProperty.call(SCHEMA_REGISTRY, kind) ? SCHEMA_REGISTRY[kind] : undefined;
   if (!schema) return null;
 
   return { kind, schema, doc };

@@ -15,6 +15,11 @@ test('rejects an unknown kind', () => {
   assert.equal(result, null);
 });
 
+test('rejects a prototype-chain kind instead of false-accepting it', () => {
+  const result = parseCardFile('x.yaml', 'text/yaml', 'kind: __proto__\nname: X\n');
+  assert.equal(result, null);
+});
+
 test('rejects a .json file even if it has a matching kind field', () => {
   const result = parseCardFile('x.json', 'application/json', '{"kind":"contact","name":"X"}');
   assert.equal(result, null);
