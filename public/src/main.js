@@ -8,6 +8,8 @@ import { LanguageDescription } from '@codemirror/language';
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import MarkdownIt from 'markdown-it';
 import { liveMarkdown } from './livemd.js';
+import { parseCardFile } from './cardDocument.js';
+import { mountCardForm } from './cardForm.js';
 
 const md = new MarkdownIt({ html: false, linkify: true });
 
@@ -23,6 +25,9 @@ const previewEl = document.getElementById('preview-pane');
 const panesEl = document.getElementById('panes');
 const editorPaneEl = document.getElementById('editor-pane');
 const dividerEl = document.getElementById('divider');
+const cardPaneEl = document.getElementById('card-pane');
+const newCardBtn = document.getElementById('new-card-btn');
+const rawToggleBtn = document.getElementById('raw-toggle-btn');
 
 let originalContent = '';
 let currentFileName = '';
@@ -30,6 +35,8 @@ let view;
 let autosaveTimer = null;
 let parentFolderId = null;
 let fileKind = 'markdown';
+let cardEditor = null;
+let rawViewActive = false;
 
 const AUTOSAVE_DELAY = 2000;
 
@@ -57,6 +64,14 @@ function currentMode() {
 }
 
 function applyLayout() {
+  if (fileKind === 'schema-card') {
+    cardPaneEl.style.display = rawViewActive ? 'none' : 'block';
+    editorPaneEl.style.display = rawViewActive ? '' : 'none';
+    previewEl.style.display = 'none';
+    dividerEl.style.display = 'none';
+    editorPaneEl.style.flexBasis = '100%';
+    return;
+  }
   if (fileKind !== 'markdown') {
     editorPaneEl.style.display = '';
     previewEl.style.display = 'none';
@@ -199,12 +214,23 @@ async function loadFile() {
     /\.(md|markdown)$/i.test(file.name || '') ||
     ['text/markdown', 'text/x-markdown'].includes(file.mimeType);
   fileKind = isMarkdownFile ? 'markdown' : 'other';
+
+  let parsedCard = null;
   if (fileKind === 'other') {
+    parsedCard = parseCardFile(file.name, file.mimeType, file.content);
+    if (parsedCard) fileKind = 'schema-card';
+  }
+
+  if (fileKind !== 'markdown') {
     for (const btn of [formatBtn, tableBtn, modeBtn]) {
       (btn.closest('.dropdown') || btn).style.display = 'none';
     }
-    applyLayout();
   }
+  if (fileKind === 'schema-card') {
+    newCardBtn.style.display = '';
+    rawToggleBtn.style.display = '';
+  }
+  if (fileKind !== 'markdown') applyLayout();
   currentFileName = file.name;
   filenameEl.value = file.name;
   filenameEl.disabled = false;
@@ -267,6 +293,13 @@ async function loadFile() {
     }),
     parent: document.getElementById('editor-pane'),
   });
+
+  if (fileKind === 'schema-card') {
+    cardEditor = mountCardForm(cardPaneEl, parsedCard.schema, parsedCard.doc, (doc) => {
+      const text = doc.toString();
+      view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } });
+    });
+  }
 
   setDirty(false);
 }
@@ -821,6 +854,17 @@ const folderBtn = document.getElementById('folder-btn');
 folderBtn.addEventListener('click', () => {
   if (!parentFolderId) return;
   window.open(`https://drive.google.com/drive/folders/${parentFolderId}`, '_blank');
+});
+
+rawToggleBtn.addEventListener('click', () => {
+  if (rawViewActive) {
+    const text = view.state.doc.toString();
+    const reparsed = parseCardFile(currentFileName, undefined, text);
+    if (reparsed) cardEditor.loadDocument(reparsed.doc);
+  }
+  rawViewActive = !rawViewActive;
+  rawToggleBtn.classList.toggle('active', rawViewActive);
+  applyLayout();
 });
 
 saveBtn.addEventListener('click', save);
