@@ -278,13 +278,10 @@ body.dragging { user-select: none; cursor: col-resize; }
 .modal-empty { color: var(--text-3); padding: 8px; font-size: 0.875rem; }
 #card-pane {
   display: none; flex: 1 1 auto; overflow: auto; padding: 32px 24px;
-  max-width: 1360px; margin: 0; text-align: left;
+  max-width: 760px; margin: 0; text-align: left;
 }
 #card-pane .je-indented-panel {
   padding: 0; margin: 0; border: none; border-radius: 0;
-}
-#card-pane .je-child-editor-holder .je-indented-panel {
-  padding-left: 24px;
 }
 #card-pane .je-header.je-object__title { display: none; }
 #card-pane .je-header {
@@ -296,11 +293,8 @@ body.dragging { user-select: none; cursor: col-resize; }
   display: block; margin-top: 10px;
 }
 #card-pane .je-child-editor-holder {
-  position: relative; margin-bottom: 2px; padding-bottom: 2px;
-}
-#card-pane .je-child-editor-holder:not(:last-child)::after {
-  content: ''; display: block; height: 1px; background: var(--border-2);
-  margin: 8px 0 8px 24px;
+  padding-left: 24px; margin-bottom: 12px; padding-bottom: 4px;
+  border-left: 2px solid var(--border-1);
 }
 #card-pane .row { margin-bottom: 10px; }
 #card-pane .form-control {
