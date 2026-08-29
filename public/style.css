@@ -277,11 +277,14 @@ body.dragging { user-select: none; cursor: col-resize; }
 #revision-preview { flex: 1; overflow: auto; min-width: 0; }
 .modal-empty { color: var(--text-3); padding: 8px; font-size: 0.875rem; }
 #card-pane {
-  display: none; overflow: auto; padding: 32px 40px;
-  max-width: 680px; margin: 0 auto; text-align: left;
+  display: none; flex: 1 1 auto; overflow: auto; padding: 32px 24px;
+  max-width: 1360px; margin: 0; text-align: left;
 }
 #card-pane .je-indented-panel {
   padding: 0; margin: 0; border: none; border-radius: 0;
+}
+#card-pane .je-child-editor-holder .je-indented-panel {
+  padding-left: 24px;
 }
 #card-pane .je-header.je-object__title { display: none; }
 #card-pane .je-header {
@@ -293,17 +296,19 @@ body.dragging { user-select: none; cursor: col-resize; }
   display: block; margin-top: 10px;
 }
 #card-pane .je-child-editor-holder {
-  margin-bottom: 12px; padding-bottom: 12px;
-  border-bottom: 1px solid var(--border-2);
+  position: relative; margin-bottom: 2px; padding-bottom: 2px;
 }
-#card-pane .je-child-editor-holder:last-child { border-bottom: none; padding-bottom: 0; }
-#card-pane .row { margin-bottom: 14px; }
+#card-pane .je-child-editor-holder:not(:last-child)::after {
+  content: ''; display: block; height: 1px; background: var(--border-2);
+  margin: 8px 0 8px 24px;
+}
+#card-pane .row { margin-bottom: 10px; }
 #card-pane .form-control {
   display: flex; flex-wrap: wrap; align-items: center; column-gap: 16px;
 }
 #card-pane .form-control:has(textarea) { flex-direction: column; align-items: stretch; }
 #card-pane .je-form-input-label {
-  flex: 0 0 140px; font-size: 0.8125rem; font-weight: 400; color: var(--text-2); margin: 0;
+  flex: 0 0 160px; font-size: 0.8125rem; font-weight: 400; color: var(--text-2); margin: 0;
 }
 #card-pane .form-control:has(textarea) .je-form-input-label { flex: none; margin-bottom: 6px; }
 #card-pane input[type="text"],
@@ -337,20 +342,41 @@ body.dragging { user-select: none; cursor: col-resize; }
 }
 #card-pane .errmsg { flex: 0 0 100%; color: var(--error); font-size: 0.8125rem; margin-top: 4px; }
 #card-pane button[class^="json-editor-btn-"] {
-  font: inherit; font-size: 0.8125rem; font-weight: 500; color: var(--accent);
-  background: transparent; border: none; border-radius: 16px;
-  padding: 6px 12px; cursor: pointer; margin: 2px 4px 2px 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 32px; height: 32px; padding: 0; vertical-align: middle;
+  font-size: 0; line-height: 0; color: var(--text-2);
+  background: transparent; border: none; border-radius: 50%;
+  cursor: pointer; margin: 2px 2px 2px 0;
 }
-#card-pane button[class^="json-editor-btn-"]:hover { background: var(--accent-soft); }
-#card-pane button.json-editor-btn-delete,
-#card-pane button.json-editor-btn-subtract,
-#card-pane button.json-editor-btn-moveup,
-#card-pane button.json-editor-btn-movedown {
-  color: var(--text-2);
+#card-pane button[class^="json-editor-btn-"]::before {
+  content: ''; display: block; width: 18px; height: 18px;
+  background-color: currentColor;
+  -webkit-mask-repeat: no-repeat; -webkit-mask-position: center; -webkit-mask-size: contain;
+  mask-repeat: no-repeat; mask-position: center; mask-size: contain;
 }
-#card-pane button.json-editor-btn-moveup:hover,
-#card-pane button.json-editor-btn-movedown:hover { background: var(--hover-1); }
-#card-pane button.json-editor-btn-delete:hover,
-#card-pane button.json-editor-btn-subtract:hover {
+#card-pane .json-editor-btntype-add::before {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cline x1='12' y1='5' x2='12' y2='19'/%3E%3Cline x1='5' y1='12' x2='19' y2='12'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cline x1='12' y1='5' x2='12' y2='19'/%3E%3Cline x1='5' y1='12' x2='19' y2='12'/%3E%3C/svg%3E");
+}
+#card-pane .json-editor-btntype-delete::before,
+#card-pane .json-editor-btntype-deleteall::before,
+#card-pane .json-editor-btntype-deletelast::before {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='3 6 5 6 21 6'/%3E%3Cpath d='M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6'/%3E%3Cpath d='M10 11v6M14 11v6'/%3E%3Cpath d='M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='3 6 5 6 21 6'/%3E%3Cpath d='M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6'/%3E%3Cpath d='M10 11v6M14 11v6'/%3E%3Cpath d='M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2'/%3E%3C/svg%3E");
+}
+#card-pane .json-editor-btn-moveup::before {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 15 12 9 18 15'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 15 12 9 18 15'/%3E%3C/svg%3E");
+}
+#card-pane .json-editor-btn-movedown::before {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+}
+#card-pane button[class^="json-editor-btn-"]:hover { background: var(--hover-1); color: var(--text-1); }
+#card-pane .json-editor-btntype-add { color: var(--accent); }
+#card-pane .json-editor-btntype-add:hover { background: var(--accent-soft); color: var(--accent); }
+#card-pane .json-editor-btntype-delete:hover,
+#card-pane .json-editor-btntype-deleteall:hover,
+#card-pane .json-editor-btntype-deletelast:hover {
   color: var(--error); background: rgba(217, 48, 37, 0.08);
 }

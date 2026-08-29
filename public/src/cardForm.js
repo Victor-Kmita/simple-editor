@@ -15,9 +15,21 @@ export function mountCardForm(container, schema, initialDoc, onDocChanged) {
     show_errors: 'change',
   });
 
+  function labelIconButtons() {
+    container.querySelectorAll('button[class^="json-editor-btn-"]').forEach((btn) => {
+      if (btn.getAttribute('aria-label')) return;
+      const label = btn.textContent.trim();
+      if (label) {
+        btn.setAttribute('aria-label', label);
+        btn.title = label;
+      }
+    });
+  }
+
   function syncFromDoc() {
     editor.setValue(doc.toJS());
     lastValue = editor.getValue();
+    labelIconButtons();
   }
 
   editor.on('ready', syncFromDoc);
@@ -31,6 +43,7 @@ export function mountCardForm(container, schema, initialDoc, onDocChanged) {
       onDocChanged(doc);
     }
     lastValue = newValue;
+    labelIconButtons();
   });
 
   return {
