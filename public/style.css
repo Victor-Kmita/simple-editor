@@ -277,33 +277,80 @@ body.dragging { user-select: none; cursor: col-resize; }
 #revision-preview { flex: 1; overflow: auto; min-width: 0; }
 .modal-empty { color: var(--text-3); padding: 8px; font-size: 0.875rem; }
 #card-pane {
-  display: none; overflow: auto; padding: 24px 32px;
-  max-width: 640px; margin: 0 auto;
+  display: none; overflow: auto; padding: 32px 40px;
+  max-width: 680px; margin: 0 auto; text-align: left;
+}
+#card-pane .je-indented-panel {
+  padding: 0; margin: 0; border: none; border-radius: 0;
 }
 #card-pane .je-header.je-object__title { display: none; }
 #card-pane .je-header {
+  display: flex; align-items: center; width: 100%;
   font-size: 0.9375rem; font-weight: 500; color: var(--text-1);
-  margin: 20px 0 8px; padding-bottom: 4px; border-bottom: 1px solid var(--border-2);
+  margin: 28px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--border-1);
 }
-#card-pane .je-indented-panel { padding-left: 0; }
+#card-pane div[data-schematype="array"] > span:last-of-type {
+  display: block; margin-top: 10px;
+}
+#card-pane .je-child-editor-holder {
+  margin-bottom: 12px; padding-bottom: 12px;
+  border-bottom: 1px solid var(--border-2);
+}
+#card-pane .je-child-editor-holder:last-child { border-bottom: none; padding-bottom: 0; }
 #card-pane .row { margin-bottom: 14px; }
-#card-pane .je-form-input-label {
-  display: block; font-size: 0.8125rem; color: var(--text-2); margin-bottom: 4px;
+#card-pane .form-control {
+  display: flex; flex-wrap: wrap; align-items: center; column-gap: 16px;
 }
+#card-pane .form-control:has(textarea) { flex-direction: column; align-items: stretch; }
+#card-pane .je-form-input-label {
+  flex: 0 0 140px; font-size: 0.8125rem; font-weight: 400; color: var(--text-2); margin: 0;
+}
+#card-pane .form-control:has(textarea) .je-form-input-label { flex: none; margin-bottom: 6px; }
 #card-pane input[type="text"],
+#card-pane input[type="email"],
+#card-pane input[type="url"],
+#card-pane select {
+  flex: 1 1 0%; min-width: 0;
+}
+#card-pane textarea { width: 100%; height: 96px; resize: vertical; }
+#card-pane input[type="text"],
+#card-pane input[type="email"],
+#card-pane input[type="url"],
+#card-pane select,
 #card-pane textarea {
-  width: 100%; box-sizing: border-box; font: inherit; color: var(--text-1);
-  border: 1px solid var(--border-1); border-radius: 4px; padding: 8px 10px;
-  background: var(--surface);
+  box-sizing: border-box; font: inherit; font-size: 0.9375rem; color: var(--text-1);
+  background: transparent; border: none; border-bottom: 1px solid var(--border-1);
+  border-radius: 0; padding: 6px 2px;
+}
+#card-pane select {
+  appearance: none; -webkit-appearance: none; -moz-appearance: none;
+  padding-right: 20px; cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%235f6368' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 2px center;
 }
 #card-pane input[type="text"]:focus,
+#card-pane input[type="email"]:focus,
+#card-pane input[type="url"]:focus,
+#card-pane select:focus,
 #card-pane textarea:focus {
-  outline: none; border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent);
+  outline: none; border-bottom: 2px solid var(--accent); padding-bottom: 5px;
 }
-#card-pane .errmsg { color: var(--error); font-size: 0.8125rem; margin-top: 4px; }
+#card-pane .errmsg { flex: 0 0 100%; color: var(--error); font-size: 0.8125rem; margin-top: 4px; }
 #card-pane button[class^="json-editor-btn-"] {
-  font: inherit; font-size: 0.8125rem; color: var(--accent);
-  background: transparent; border: 1px solid var(--border-1); border-radius: 4px;
-  padding: 4px 10px; cursor: pointer; margin: 4px 4px 4px 0;
+  font: inherit; font-size: 0.8125rem; font-weight: 500; color: var(--accent);
+  background: transparent; border: none; border-radius: 16px;
+  padding: 6px 12px; cursor: pointer; margin: 2px 4px 2px 0;
 }
-#card-pane button[class^="json-editor-btn-"]:hover { background: var(--hover-1); }
+#card-pane button[class^="json-editor-btn-"]:hover { background: var(--accent-soft); }
+#card-pane button.json-editor-btn-delete,
+#card-pane button.json-editor-btn-subtract,
+#card-pane button.json-editor-btn-moveup,
+#card-pane button.json-editor-btn-movedown {
+  color: var(--text-2);
+}
+#card-pane button.json-editor-btn-moveup:hover,
+#card-pane button.json-editor-btn-movedown:hover { background: var(--hover-1); }
+#card-pane button.json-editor-btn-delete:hover,
+#card-pane button.json-editor-btn-subtract:hover {
+  color: var(--error); background: rgba(217, 48, 37, 0.08);
+}
