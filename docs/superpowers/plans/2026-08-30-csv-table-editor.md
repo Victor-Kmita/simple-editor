@@ -808,6 +808,9 @@ Add a function and wire the button:
 function openMarkdownTableSession(from, to, columns, rows) {
   markdownTableSession = { from, to };
   editTableBtn.disabled = true;
+  modeBtn.disabled = true; // switching Plain/Markdown/Split/View mid-session would
+                            // fight applyLayout()'s markdown branch, which knows
+                            // nothing about the table pane it did not open
   tableDoneBtn.style.display = '';
   tablePaneEl.style.display = 'block';
   tableGridMountEl.innerHTML = '';
@@ -852,6 +855,7 @@ Note: the change made by `openMarkdownTableSession`'s own `onDataChanged` callba
 ```js
 tableDoneBtn.addEventListener('click', () => {
   markdownTableSession = null;
+  modeBtn.disabled = false;
   tableDoneBtn.style.display = 'none';
   tablePaneEl.style.display = 'none';
   applyLayout();
@@ -863,7 +867,7 @@ tableDoneBtn.addEventListener('click', () => {
 
 - [ ] **Step 6: Manual verification**
 
-Run: `npm run build && npm run dev`. Open a markdown file, use "Insert table" to add a 2×2 table (this will start working end-to-end once Task 9 also lands, but the "Edit as grid" path on an *already-typed* table can be verified now by hand-typing a GFM table into the raw editor first). Place the cursor inside it, confirm `#edit-table-btn` becomes enabled; click it, confirm the grid pane opens with the table's data; edit a cell, click "Done", confirm the raw markdown text was correctly replaced and the button re-enables when the cursor re-enters the table.
+Run: `npm run build && npm run dev`. Open a markdown file, use "Insert table" to add a 2×2 table (this will start working end-to-end once Task 9 also lands, but the "Edit as grid" path on an *already-typed* table can be verified now by hand-typing a GFM table into the raw editor first). Place the cursor inside it, confirm `#edit-table-btn` becomes enabled; click it, confirm the grid pane opens with the table's data and the mode-menu button (`#mode-btn`) is now disabled; edit a cell, click "Done", confirm the raw markdown text was correctly replaced, the mode-menu button is enabled again, and `#edit-table-btn` re-enables when the cursor re-enters the table.
 
 - [ ] **Step 7: Commit**
 
