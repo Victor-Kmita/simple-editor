@@ -477,6 +477,25 @@ function closeMarkdownTableSession() {
   modeBtn.disabled = false;
   tableDoneBtn.style.display = 'none';
   tablePaneEl.style.display = 'none';
+  // Destroy the session's grid now rather than leaving it idle until the next
+  // openMarkdownTableSession() call: strengthens I4's invariant to "zero live
+  // Tabulator instances between sessions" instead of "at most one, idle." Also
+  // nulls tableEditor so the hoisted Add-row/Add-column/search handlers (I3),
+  // which only guard `if (!tableEditor) return`, can't reach a destroyed grid
+  // through a stale reference if a click ever raced in after Done (not
+  // currently reachable -- the pane is hidden and its buttons unclickable --
+  // but this is the same class of hazard hideTablePane()'s own comment
+  // documents for the sibling oversized-fallback path).
+  if (tableEditor) {
+    tableEditor.destroy();
+    tableEditor = null;
+  }
+  tableGridMountEl.innerHTML = '';
+  // Clears a stale filter query left in the search box from this session so it
+  // doesn't visually carry over (unfiltered) into the next grid mounted into
+  // #table-pane, whether that's another markdown session or a standalone
+  // CSV/TSV file.
+  tableSearchInput.value = '';
   applyLayout();
 }
 
