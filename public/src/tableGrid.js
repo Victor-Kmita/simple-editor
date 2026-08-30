@@ -143,9 +143,35 @@ export function mountTableGrid(container, initialColumns, initialRows, onDataCha
     clipboardPasteParser: pasteParser,
   });
 
+  let pasting = false;
+
   function emitChange() {
+    if (pasting) return;
     onDataChanged(columns.slice(), fromRowObjects(fields, grid.getData()));
   }
+
+  // A multi-row clipboard paste otherwise fires onDataChanged once per pasted
+  // row: Tabulator's "insert" paste action (table.addData -> rowManager.addRows)
+  // runs its Promise executor synchronously, dispatching "rowAdded"+"dataChanged"
+  // per row *before* the paste() method goes on to dispatch "clipboardPasted"
+  // (verified empirically: with listeners on both, the observed order for a
+  // 2-row paste was ["dataChanged", "dataChanged", "clipboardPasted"], not the
+  // reverse). So a guard set inside a "clipboardPasted" handler is too late to
+  // suppress those row-level events. Instead, bracket the native DOM "paste"
+  // event itself: a capture-phase listener on `container` (an ancestor of
+  // Tabulator's root element) necessarily runs before Tabulator's own
+  // bubble-phase paste listener, and a bubble-phase listener on the same
+  // `container` necessarily runs after it (bubbling reaches the closer
+  // ancestor, Tabulator's root element, before the farther one) - verified
+  // empirically with a synthetic "paste" event dispatched on a cell element.
+  container.addEventListener('paste', () => {
+    pasting = true;
+  }, true);
+
+  container.addEventListener('paste', () => {
+    pasting = false;
+    emitChange();
+  });
 
   // Tabulator's setColumns/setData throw if called before the table has
   // finished its own async build (verified empirically: calling loadData
