@@ -519,7 +519,7 @@ async function loadFile() {
   }
 
   if (fileKind !== 'markdown') {
-    for (const btn of [formatBtn, tableBtn, modeBtn]) {
+    for (const btn of [formatBtn, tableBtn, modeBtn, editTableBtn]) {
       (btn.closest('.dropdown') || btn).style.display = 'none';
     }
   }
