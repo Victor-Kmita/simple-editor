@@ -83,8 +83,8 @@ is a deliberate simplification, not an oversight.
 ## Components
 
 - `public/src/tableGrid.js` — thin wrapper around Tabulator.
-  `mountTableGrid(container, initialRows, initialColumns, onDataChanged)`
-  returns `{ grid, loadData(rows, columns), getData() }`. Knows nothing
+  `mountTableGrid(container, initialColumns, initialRows, onDataChanged)`
+  returns `{ grid, loadData(columns, rows), getData() }`. Knows nothing
   about CSV or markdown; operates purely on `columns: string[]` (display
   names, in order) and `rows: string[][]` (each row is an array of cell
   strings, index-aligned with `columns`). Rows are positional rather than
