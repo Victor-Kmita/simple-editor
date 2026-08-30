@@ -1,5 +1,5 @@
 import { EditorView, keymap } from '@codemirror/view';
-import { EditorState, EditorSelection, Compartment } from '@codemirror/state';
+import { EditorState, EditorSelection, Compartment, Transaction } from '@codemirror/state';
 import { basicSetup } from 'codemirror';
 import { markdown } from '@codemirror/lang-markdown';
 import { Table } from '@lezer/markdown';
@@ -12,6 +12,7 @@ import { parseCardFile } from './cardDocument.js';
 import { mountCardForm } from './cardForm.js';
 import { parseCsv, serializeCsv } from './tableFormats/csv.js';
 import { mountTableGrid } from './tableGrid.js';
+import { readTableAtCursor, serializeMarkdownTable } from './tableFormats/markdownTable.js';
 
 const md = new MarkdownIt({ html: false, linkify: true });
 
@@ -36,6 +37,8 @@ const tableOversizedNoticeEl = document.getElementById('table-oversized-notice')
 const tableSearchInput = document.getElementById('table-search');
 const tableAddRowBtn = document.getElementById('table-add-row-btn');
 const tableAddColBtn = document.getElementById('table-add-col-btn');
+const editTableBtn = document.getElementById('edit-table-btn');
+const tableDoneBtn = document.getElementById('table-done-btn');
 
 const TABLE_ROW_LIMIT = 1000;
 
@@ -50,6 +53,9 @@ let rawViewActive = false;
 let tableEditor = null;
 let currentTableDelimiter = null;
 let tableTrailingNewline = false;
+let markdownTableSession = null; // { from, to } of the text range currently being grid-edited
+
+const TABLE_SESSION_SYNC = 'table-session-sync';
 
 const AUTOSAVE_DELAY = 2000;
 
@@ -263,6 +269,85 @@ function pushTableToDoc(columns, rows) {
   view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } });
 }
 
+// Guards the raw-text range of an open inline markdown-table session against manual
+// edits. changeFilter alone can't tell "a manual edit to the guarded range" apart from
+// "the session's own replacement of that same range" (openMarkdownTableSession's
+// onDataChanged dispatches a change spanning exactly [from, to)), so the session's own
+// dispatch is tagged with the TABLE_SESSION_SYNC user-event annotation and this filter
+// lets any transaction carrying it through unconditionally. Verified live (Step 6):
+// without this bypass, clicking a grid cell during a session threw the change away and
+// the raw text never updated; with it, grid edits sync while hand-typing into the same
+// range is still blocked.
+const tableSessionGuard = EditorState.changeFilter.of((tr) => {
+  if (tr.isUserEvent(TABLE_SESSION_SYNC)) return true;
+  if (!markdownTableSession) return true;
+  const { from, to } = markdownTableSession;
+  let allowed = true;
+  tr.changes.iterChangedRanges((chFrom, chTo) => {
+    if (chFrom < to && chTo > from) allowed = false;
+  });
+  return allowed;
+});
+
+// Keeps markdownTableSession's [from, to) in sync with edits that land outside the
+// guarded range while a session is open. Editing text before the table (allowed by
+// tableSessionGuard, since it doesn't overlap [from, to)) shifts the table's real
+// position in the document, but leaves the session's recorded range stale; the next
+// grid edit's sync dispatch would then overwrite the wrong span, corrupting the
+// document. Verified live: without this listener, typing before the table and then
+// editing a grid cell spliced the new serialized table into the old (now-wrong) byte
+// offsets, producing a garbled document with duplicated/truncated table rows. Mapping
+// through update.changes on every doc change (including the sync dispatch itself)
+// fixes this; assoc -1/+1 keep a change that exactly replaces [from, to) (the sync
+// dispatch's own case) mapping to the same range the callback would have computed by
+// hand, so the manual recompute in openMarkdownTableSession's callback was removed as
+// redundant once this listener covers both cases uniformly.
+const tableSessionRangeTracker = EditorView.updateListener.of((update) => {
+  if (!markdownTableSession || !update.docChanged) return;
+  const { from, to } = markdownTableSession;
+  markdownTableSession = {
+    from: update.changes.mapPos(from, -1),
+    to: update.changes.mapPos(to, 1),
+  };
+});
+
+function openMarkdownTableSession(from, to, columns, rows) {
+  markdownTableSession = { from, to };
+  editTableBtn.disabled = true;
+  modeBtn.disabled = true; // switching Plain/Markdown/Split/View mid-session would
+                            // fight applyLayout()'s markdown branch, which knows
+                            // nothing about the table pane it did not open
+  tableDoneBtn.style.display = '';
+  tablePaneEl.style.display = 'block';
+  tableGridMountEl.innerHTML = '';
+
+  tableEditor = mountTableGrid(tableGridMountEl, columns, rows, (newColumns, newRows) => {
+    const text = serializeMarkdownTable(newRows, newColumns);
+    const { from: sessionFrom, to: sessionTo } = markdownTableSession;
+    view.dispatch({
+      changes: { from: sessionFrom, to: sessionTo, insert: text },
+      annotations: Transaction.userEvent.of(TABLE_SESSION_SYNC),
+    });
+    // markdownTableSession's new range is set by tableSessionRangeTracker's
+    // updateListener, which fires synchronously during the dispatch above.
+  });
+}
+
+editTableBtn.addEventListener('click', () => {
+  const table = readTableAtCursor(view, view.state.selection.main.head);
+  if (!table) return;
+  openMarkdownTableSession(table.from, table.to, table.columns, table.rows);
+});
+
+tableDoneBtn.addEventListener('click', () => {
+  markdownTableSession = null;
+  modeBtn.disabled = false;
+  tableDoneBtn.style.display = 'none';
+  tablePaneEl.style.display = 'none';
+  applyLayout();
+  view.focus();
+});
+
 async function loadFile() {
   const res = await fetch(`/api/file/${encodeURIComponent(fileId)}`);
   if (!res.ok) {
@@ -336,13 +421,19 @@ async function loadFile() {
       clearTimeout(autosaveTimer);
       if (text !== originalContent) autosaveTimer = setTimeout(save, AUTOSAVE_DELAY);
     }
+    if (fileKind === 'markdown' && !markdownTableSession) {
+      const table = readTableAtCursor(view, update.state.selection.main.head);
+      editTableBtn.disabled = !table;
+    }
   });
 
   const langExtensions = [];
   if (fileKind === 'markdown') {
     langExtensions.push(
       markdown({ codeLanguages: languages, extensions: [Table] }),
-      liveMarkdownCompartment.of(savedMode === 'plain' ? markerDecorations : fullDecorations)
+      liveMarkdownCompartment.of(savedMode === 'plain' ? markerDecorations : fullDecorations),
+      tableSessionGuard,
+      tableSessionRangeTracker
     );
   } else {
     const desc = LanguageDescription.matchFilename(languages, file.name);
