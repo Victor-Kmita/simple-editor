@@ -85,18 +85,30 @@ is a deliberate simplification, not an oversight.
 - `public/src/tableGrid.js` — thin wrapper around Tabulator.
   `mountTableGrid(container, initialRows, initialColumns, onDataChanged)`
   returns `{ grid, loadData(rows, columns), getData() }`. Knows nothing
-  about CSV or markdown; operates purely on `{ rows: object[], columns:
-  string[] }`.
-- `public/src/tableFormats/csv.js` — `parseCsv(text, delimiter)` and
-  `serializeCsv(rows, columns, delimiter)`, built on `papaparse`. The same
-  module serves `.csv` (delimiter `,`) and `.tsv` (delimiter `\t`).
+  about CSV or markdown; operates purely on `columns: string[]` (display
+  names, in order) and `rows: string[][]` (each row is an array of cell
+  strings, index-aligned with `columns`). Rows are positional rather than
+  keyed by column name specifically so that renaming a column cannot
+  silently disconnect existing cell data from its column — Tabulator's own
+  data model is field-keyed, so the wrapper assigns stable internal field
+  ids (`col0`, `col1`, ...) at mount time, independent of `columns`'
+  display order or text, and translates to/from the positional
+  `string[][]` shape at the public boundary.
+- `public/src/tableFormats/csv.js` — `parseCsv(text, delimiter)` returns
+  `{ columns: string[], rows: string[][] }` (first row becomes `columns`,
+  the rest become `rows`, both parsed via `papaparse` in array mode, not
+  its object/`header: true` mode, precisely to keep the positional shape
+  above). `serializeCsv(rows, columns, delimiter)` does the reverse. The
+  same module serves `.csv` (delimiter `,`) and `.tsv` (delimiter `\t`).
 - `public/src/tableFormats/markdownTable.js` —
   `readTableAtCursor(view, pos)`: walks the CodeMirror syntax tree
-  (`@lezer/markdown`'s `Table`/`TableHeader`/`TableRow`/`TableCell` nodes)
-  around a document position and returns `{ from, to, rows, columns }` for
-  the enclosing table, or `null` if `pos` is not inside a table.
-  `serializeMarkdownTable(rows, columns)`: renders aligned GFM table text
-  via `markdown-table`.
+  (`@lezer/markdown`'s GFM table node types — the exact node names are
+  confirmed empirically in Task 3 of the implementation plan rather than
+  assumed) around a document position and returns `{ from, to, rows:
+  string[][], columns: string[] }` for the enclosing table, or `null` if
+  `pos` is not inside a table. `serializeMarkdownTable(rows, columns)`:
+  renders aligned GFM table text via `markdown-table`, which natively
+  consumes a `string[][]` (header row followed by body rows).
 - `public/editor.html` — new `#table-pane` (sibling of `#preview-pane` and
   `#card-pane`), a toolbar button/menu item "Edit as grid" alongside the
   existing "Insert table" button.
