@@ -374,3 +374,114 @@ body.dragging { user-select: none; cursor: col-resize; }
 #card-pane .json-editor-btntype-deletelast:hover {
   color: var(--error); background: rgba(217, 48, 37, 0.08);
 }
+#table-pane {
+  display: none; overflow: auto; padding: 24px 32px 24px 24px;
+  flex: 1 1 auto; min-width: 0;
+}
+#table-toolbar {
+  display: flex; align-items: center; gap: 8px; margin-bottom: 16px;
+}
+#table-search {
+  flex: 0 1 240px; box-sizing: border-box; font: inherit; font-size: 0.9375rem;
+  color: var(--text-1); background: transparent; border: none;
+  border-bottom: 1px solid var(--border-1); padding: 6px 2px;
+}
+#table-search:focus { outline: none; border-bottom: 2px solid var(--accent); padding-bottom: 5px; }
+#table-oversized-notice {
+  color: var(--text-2); font-size: 0.875rem; padding: 16px 0;
+}
+#table-oversized-notice.hidden { display: none; }
+
+/* Overrides on top of Tabulator v6.5.2's own dist/css/tabulator.css, which
+   this app does not yet load anywhere (verified empirically: no Tabulator
+   stylesheet is linked in editor.html or bundled by main.js as of this
+   commit) - a required follow-up, not optional, since Tabulator supplies
+   its structural CSS (row/cell flex layout, sticky frozen columns, etc.)
+   only through that file. Class names and states below were confirmed
+   against the installed version's real rendered DOM (with tabulator.css
+   loaded in a throwaway harness), not assumed from Tabulator's docs. */
+#table-pane .tabulator {
+  position: relative; border: none; background: transparent;
+  font: inherit; font-size: 0.9375rem; color: var(--text-1); overflow: visible;
+}
+#table-pane .tabulator-header {
+  border-bottom: 1px solid var(--border-1); background: transparent;
+  color: var(--text-2); font-weight: 500;
+}
+#table-pane .tabulator-col {
+  border-right: none; background: transparent;
+}
+#table-pane .tabulator-col.tabulator-moving {
+  border: 1px solid var(--border-1); background: var(--surface);
+}
+#table-pane .tabulator-col .tabulator-col-title {
+  color: var(--text-2); font-weight: 500;
+}
+#table-pane .tabulator-col.tabulator-sortable.tabulator-col-sorter-element:hover {
+  background: var(--hover-1);
+}
+#table-pane .tabulator-col.tabulator-sortable[aria-sort="none"] .tabulator-col-sorter .tabulator-arrow {
+  border-bottom-color: var(--border-1);
+}
+#table-pane .tabulator-col.tabulator-sortable[aria-sort="ascending"] .tabulator-col-sorter .tabulator-arrow {
+  border-bottom-color: var(--accent);
+}
+#table-pane .tabulator-col.tabulator-sortable[aria-sort="descending"] .tabulator-col-sorter .tabulator-arrow {
+  border-top-color: var(--accent);
+}
+#table-pane .tabulator-tableholder { overflow: visible; }
+#table-pane .tabulator-table { background: transparent; color: var(--text-1); }
+#table-pane .tabulator-row {
+  background: transparent; border-bottom: 1px solid var(--border-2);
+}
+#table-pane .tabulator-row.tabulator-row-even { background: transparent; }
+#table-pane .tabulator-row.tabulator-selectable:hover { background: var(--hover-1); cursor: default; }
+#table-pane .tabulator-cell {
+  border-right: none; padding: 6px 8px; color: var(--text-1);
+}
+#table-pane .tabulator-cell.tabulator-frozen.tabulator-frozen-left {
+  border-right: 1px solid var(--border-2);
+}
+#table-pane .tabulator-header .tabulator-frozen.tabulator-frozen-left {
+  border-right: 1px solid var(--border-1);
+}
+#table-pane .tabulator-cell[tabulator-field="__delete"] {
+  display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+}
+#table-pane .tabulator-cell[tabulator-field="__delete"] svg { width: 14px; height: 14px; }
+#table-pane .tabulator-cell[tabulator-field="__delete"] path { fill: var(--text-3); }
+#table-pane .tabulator-row:hover .tabulator-cell[tabulator-field="__delete"] path { fill: var(--error); }
+#table-pane .tabulator-cell.tabulator-editing {
+  border: none; outline: none; padding: 0;
+}
+#table-pane .tabulator-cell.tabulator-editing input,
+#table-pane .tabulator-cell.tabulator-editing select {
+  border: none; border-bottom: 2px solid var(--accent); outline: none;
+  font: inherit; font-size: 0.9375rem; color: var(--text-1); background: transparent;
+}
+#table-pane .tabulator-cell.tabulator-validation-fail {
+  border: none; outline: 2px solid var(--error); outline-offset: -2px;
+}
+#table-pane .tabulator-cell.tabulator-validation-fail input,
+#table-pane .tabulator-cell.tabulator-validation-fail select {
+  border: none; color: var(--error); background: transparent;
+}
+/* Tabulator's headerContextMenu (used for column rename/delete) is appended
+   to document.body, not inside #table-pane (verified empirically), so these
+   rules are intentionally unscoped. Matches this app's existing .menu /
+   .menu-item language (see rules above, lines ~59-71) rather than
+   Tabulator's own default menu look. Relies on style.css loading after
+   Tabulator's own base stylesheet for the equal-specificity .tabulator-menu
+   .tabulator-menu-item rule below to win by source order. */
+.tabulator-popup-container.tabulator-menu {
+  background: var(--surface); border: none; border-radius: 8px;
+  box-shadow: 0 4px 8px rgba(60, 64, 67, 0.3), 0 1px 3px rgba(60, 64, 67, 0.15);
+  padding: 8px 0; font: inherit; font-size: 0.875rem;
+}
+.tabulator-menu .tabulator-menu-item {
+  padding: 8px 20px; color: var(--text-1);
+}
+.tabulator-menu .tabulator-menu-item:hover {
+  background: var(--hover-1); cursor: pointer;
+}
+.tabulator-menu .tabulator-menu-separator { border-top: 1px solid var(--border-2); }
