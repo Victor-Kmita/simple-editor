@@ -10,6 +10,8 @@ import MarkdownIt from 'markdown-it';
 import { liveMarkdown } from './livemd.js';
 import { parseCardFile } from './cardDocument.js';
 import { mountCardForm } from './cardForm.js';
+import { parseCsv, serializeCsv } from './tableFormats/csv.js';
+import { mountTableGrid } from './tableGrid.js';
 
 const md = new MarkdownIt({ html: false, linkify: true });
 
@@ -28,6 +30,14 @@ const dividerEl = document.getElementById('divider');
 const cardPaneEl = document.getElementById('card-pane');
 const newCardBtn = document.getElementById('new-card-btn');
 const rawToggleBtn = document.getElementById('raw-toggle-btn');
+const tablePaneEl = document.getElementById('table-pane');
+const tableGridMountEl = document.getElementById('table-grid-mount');
+const tableOversizedNoticeEl = document.getElementById('table-oversized-notice');
+const tableSearchInput = document.getElementById('table-search');
+const tableAddRowBtn = document.getElementById('table-add-row-btn');
+const tableAddColBtn = document.getElementById('table-add-col-btn');
+
+const TABLE_ROW_LIMIT = 1000;
 
 let originalContent = '';
 let currentFileName = '';
@@ -37,6 +47,9 @@ let parentFolderId = null;
 let fileKind = 'markdown';
 let cardEditor = null;
 let rawViewActive = false;
+let tableEditor = null;
+let currentTableDelimiter = null;
+let tableTrailingNewline = false;
 
 const AUTOSAVE_DELAY = 2000;
 
@@ -72,6 +85,14 @@ function currentMode() {
 function applyLayout() {
   if (fileKind === 'schema-card') {
     cardPaneEl.style.display = rawViewActive ? 'none' : 'block';
+    editorPaneEl.style.display = rawViewActive ? '' : 'none';
+    previewEl.style.display = 'none';
+    dividerEl.style.display = 'none';
+    editorPaneEl.style.flexBasis = '100%';
+    return;
+  }
+  if (fileKind === 'table') {
+    tablePaneEl.style.display = rawViewActive ? 'none' : 'block';
     editorPaneEl.style.display = rawViewActive ? '' : 'none';
     previewEl.style.display = 'none';
     dividerEl.style.display = 'none';
@@ -206,6 +227,15 @@ function setDirty(dirty) {
   statusEl.textContent = dirty ? 'Unsaved changes' : 'Saved';
 }
 
+function pushTableToDoc(columns, rows) {
+  let text = serializeCsv(rows, columns, currentTableDelimiter);
+  // Papa.unparse never adds a trailing newline for non-empty data (verified
+  // empirically), so a file that originally ended in \n would otherwise lose
+  // it on the first grid edit, showing as a spurious unsaved-changes diff.
+  if (tableTrailingNewline && !text.endsWith('\n')) text += '\n';
+  view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } });
+}
+
 async function loadFile() {
   const res = await fetch(`/api/file/${encodeURIComponent(fileId)}`);
   if (!res.ok) {
@@ -221,6 +251,17 @@ async function loadFile() {
     ['text/markdown', 'text/x-markdown'].includes(file.mimeType);
   fileKind = isMarkdownFile ? 'markdown' : 'other';
 
+  if (fileKind === 'other') {
+    const lowerName = (file.name || '').toLowerCase();
+    if (lowerName.endsWith('.csv') || file.mimeType === 'text/csv') {
+      fileKind = 'table';
+      currentTableDelimiter = ',';
+    } else if (lowerName.endsWith('.tsv') || file.mimeType === 'text/tab-separated-values') {
+      fileKind = 'table';
+      currentTableDelimiter = '\t';
+    }
+  }
+
   let parsedCard = null;
   if (fileKind === 'other') {
     parsedCard = parseCardFile(file.name, file.mimeType, file.content);
@@ -234,6 +275,8 @@ async function loadFile() {
   }
   if (fileKind === 'schema-card') {
     newCardBtn.style.display = '';
+  }
+  if (fileKind === 'schema-card' || fileKind === 'table') {
     rawToggleBtn.style.display = '';
   }
   if (fileKind !== 'markdown') applyLayout();
@@ -305,6 +348,43 @@ async function loadFile() {
       const text = doc.toString();
       view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } });
     });
+  }
+
+  if (fileKind === 'table') {
+    const parsed = parseCsv(originalContent, currentTableDelimiter);
+    tableTrailingNewline = /\n$/.test(originalContent);
+    if (parsed.rows.length > TABLE_ROW_LIMIT) {
+      tableOversizedNoticeEl.textContent =
+        `This file has ${parsed.rows.length} rows, over the ${TABLE_ROW_LIMIT}-row table-view limit. Showing plain text instead.`;
+      tableOversizedNoticeEl.classList.remove('hidden');
+      fileKind = 'other';
+      rawToggleBtn.style.display = 'none';
+      applyLayout();
+    } else {
+      tableEditor = mountTableGrid(tableGridMountEl, parsed.columns, parsed.rows, pushTableToDoc);
+      tableSearchInput.addEventListener('input', () => {
+        const query = tableSearchInput.value.trim().toLowerCase();
+        if (!query) {
+          tableEditor.grid.clearFilter();
+          return;
+        }
+        tableEditor.grid.setFilter(
+          (data) => Object.values(data).some((v) => String(v ?? '').toLowerCase().includes(query))
+        );
+      });
+      tableAddRowBtn.addEventListener('click', () => tableEditor.grid.addRow({}));
+      tableAddColBtn.addEventListener('click', () => {
+        const title = window.prompt('New column name');
+        if (!title) return;
+        const { columns, rows } = tableEditor.getData();
+        const newColumns = [...columns, title];
+        const newRows = rows.map((r) => [...r, '']);
+        // loadData() (unlike addColumn()) doesn't emit a dataChanged event on
+        // its own, so this button must push the change to the document itself.
+        tableEditor.loadData(newColumns, newRows);
+        pushTableToDoc(newColumns, newRows);
+      });
+    }
   }
 
   setDirty(false);
@@ -496,6 +576,21 @@ async function reloadFromDrive() {
       // fall back to raw text so the user isn't shown a stale/empty form.
       fileKind = 'other';
       rawViewActive = true;
+      applyLayout();
+    }
+  }
+
+  if (fileKind === 'table') {
+    const reparsed = parseCsv(file.content, currentTableDelimiter);
+    if (reparsed.rows.length <= TABLE_ROW_LIMIT) {
+      tableTrailingNewline = /\n$/.test(file.content);
+      tableEditor.loadData(reparsed.columns, reparsed.rows);
+    } else {
+      // The restored revision is larger than the row-view limit — fall back
+      // to raw text rather than show a silently-truncated grid.
+      fileKind = 'other';
+      rawViewActive = true;
+      rawToggleBtn.style.display = 'none';
       applyLayout();
     }
   }
@@ -879,8 +974,14 @@ folderBtn.addEventListener('click', () => {
 rawToggleBtn.addEventListener('click', () => {
   if (rawViewActive) {
     const text = view.state.doc.toString();
-    const reparsed = parseCardFile(currentFileName, undefined, text);
-    if (reparsed) cardEditor.loadDocument(reparsed.doc);
+    if (fileKind === 'schema-card') {
+      const reparsed = parseCardFile(currentFileName, undefined, text);
+      if (reparsed) cardEditor.loadDocument(reparsed.doc);
+    } else if (fileKind === 'table') {
+      const reparsed = parseCsv(text, currentTableDelimiter);
+      tableTrailingNewline = /\n$/.test(text);
+      tableEditor.loadData(reparsed.columns, reparsed.rows);
+    }
   }
   rawViewActive = !rawViewActive;
   rawToggleBtn.classList.toggle('active', rawViewActive);
