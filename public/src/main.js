@@ -376,12 +376,21 @@ editTableBtn.addEventListener('click', () => {
   openMarkdownTableSession(table.from, table.to, table.columns, table.rows);
 });
 
-tableDoneBtn.addEventListener('click', () => {
+// Closes an open markdown-table session's UI state without touching the document
+// text itself: callers decide separately whether/how the guarded range's content
+// changes (tableDoneBtn's click just leaves it as-is; reloadFromDrive calls this
+// BEFORE dispatching a full-document replace, so the replace isn't a manual edit
+// to a range tableSessionGuard still thinks is open and would otherwise drop).
+function closeMarkdownTableSession() {
   markdownTableSession = null;
   modeBtn.disabled = false;
   tableDoneBtn.style.display = 'none';
   tablePaneEl.style.display = 'none';
   applyLayout();
+}
+
+tableDoneBtn.addEventListener('click', () => {
+  closeMarkdownTableSession();
   view.focus();
   updateEditTableButtonState();
 });
@@ -733,6 +742,16 @@ document.querySelectorAll('.modal').forEach((m) => {
 });
 
 async function reloadFromDrive() {
+  // A version-history restore is a full-document replace with no annotation and no
+  // `filter: false`: tableSessionGuard would silently drop it while a markdown table
+  // session is open (it overlaps the guarded range by definition), leaving the rest
+  // of this function to proceed as if the restore had applied -- originalContent
+  // reassigned, preview repainted, setDirty(false) -- while the CodeMirror document
+  // still held the pre-restore text, which the next autosave would then silently
+  // push back to Drive, undoing the restore. Closing the session first (rather than
+  // bypassing the filter for this one dispatch) is correct because the restored
+  // revision may not even contain the table the session was editing.
+  if (markdownTableSession) closeMarkdownTableSession();
   const res = await fetch(`/api/file/${encodeURIComponent(fileId)}`);
   if (!res.ok) return;
   const file = await res.json();
