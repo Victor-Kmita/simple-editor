@@ -350,6 +350,27 @@ const tableSessionRangeTracker = EditorView.updateListener.of((update) => {
   };
 });
 
+// Serializes newColumns/newRows as GFM and syncs it into the open session's guarded
+// [from, to) range. Factored out of openMarkdownTableSession's onDataChanged callback
+// so the hoisted "Add column" handler below (which, unlike "Add row", can't rely on
+// Tabulator's own dataChanged event -- see its comment) can also reach it, instead of
+// always falling through to pushTableToDoc()'s CSV-file-only full-document replace.
+function syncMarkdownTableSession(newColumns, newRows) {
+  // Guards against a data-changed callback firing after "Done" already closed the
+  // session (e.g. a blur-triggered Tabulator edit landing just after
+  // markdownTableSession was set to null): without this check, the destructure
+  // below throws on a null session instead of silently no-oping.
+  if (!markdownTableSession) return;
+  const text = serializeMarkdownTable(newRows, newColumns);
+  const { from: sessionFrom, to: sessionTo } = markdownTableSession;
+  view.dispatch({
+    changes: { from: sessionFrom, to: sessionTo, insert: text },
+    annotations: Transaction.userEvent.of(TABLE_SESSION_SYNC),
+  });
+  // markdownTableSession's new range is set by tableSessionRangeTracker's
+  // updateListener, which fires synchronously during the dispatch above.
+}
+
 function openMarkdownTableSession(from, to, columns, rows) {
   markdownTableSession = { from, to };
   editTableBtn.disabled = true;
@@ -360,21 +381,7 @@ function openMarkdownTableSession(from, to, columns, rows) {
   tablePaneEl.style.display = 'block';
   tableGridMountEl.innerHTML = '';
 
-  tableEditor = mountTableGrid(tableGridMountEl, columns, rows, (newColumns, newRows) => {
-    // Guards against a data-changed callback firing after "Done" already closed the
-    // session (e.g. a blur-triggered Tabulator edit landing just after
-    // markdownTableSession was set to null): without this check, the destructure
-    // below throws on a null session instead of silently no-oping.
-    if (!markdownTableSession) return;
-    const text = serializeMarkdownTable(newRows, newColumns);
-    const { from: sessionFrom, to: sessionTo } = markdownTableSession;
-    view.dispatch({
-      changes: { from: sessionFrom, to: sessionTo, insert: text },
-      annotations: Transaction.userEvent.of(TABLE_SESSION_SYNC),
-    });
-    // markdownTableSession's new range is set by tableSessionRangeTracker's
-    // updateListener, which fires synchronously during the dispatch above.
-  });
+  tableEditor = mountTableGrid(tableGridMountEl, columns, rows, syncMarkdownTableSession);
 }
 
 // Shared with the updateListener below: recomputes "Edit as grid"'s disabled state
@@ -395,6 +402,57 @@ editTableBtn.addEventListener('click', () => {
   const table = readTableAtCursor(view, view.state.selection.main.head);
   if (!table) return;
   openMarkdownTableSession(table.from, table.to, table.columns, table.rows);
+});
+
+// #table-toolbar (search, Add row, Add column) is shared by both grid modes:
+// a standalone CSV/TSV file (loadFile's fileKind === 'table' branch) and an inline
+// markdown-table session (openMarkdownTableSession, which reuses #table-pane without
+// ever entering that branch). Registered once here, at module scope, operating on
+// whichever grid `tableEditor` currently points to via its public grid/loadData/getData
+// API -- rather than inside loadFile()'s table-specific block, which left these dead
+// during a markdown session (visible, since #table-toolbar is a child of the now-shown
+// #table-pane, but never wired to anything).
+tableSearchInput.addEventListener('input', () => {
+  if (!tableEditor) return;
+  const query = tableSearchInput.value.trim().toLowerCase();
+  if (!query) {
+    tableEditor.grid.clearFilter();
+    return;
+  }
+  tableEditor.grid.setFilter(
+    (data) => Object.values(data).some((v) => String(v ?? '').toLowerCase().includes(query))
+  );
+});
+
+tableAddRowBtn.addEventListener('click', () => {
+  if (!tableEditor) return;
+  // Safe as a pure hoist: grid.addRow() fires Tabulator's own "dataChanged" event,
+  // which tableGrid.js already routes to whichever onDataChanged callback was bound
+  // at mount time (pushTableToDoc for a CSV file, syncMarkdownTableSession for a
+  // session) -- so this doesn't need to know which mode is currently active.
+  tableEditor.grid.addRow({});
+});
+
+tableAddColBtn.addEventListener('click', () => {
+  if (!tableEditor) return;
+  const title = window.prompt('New column name');
+  if (!title) return;
+  const { columns, rows } = tableEditor.getData();
+  const newColumns = [...columns, title];
+  const newRows = rows.map((r) => [...r, '']);
+  // loadData() (unlike addColumn()) doesn't emit a dataChanged event on its own, so
+  // this handler must push the change to the document itself -- and, unlike Add row,
+  // must pick the right destination explicitly: pushTableToDoc() always serializes as
+  // CSV and replaces the whole document, which is correct for a standalone CSV/TSV
+  // file but would silently clobber an open markdown session's document with CSV text
+  // (and get dropped entirely by tableSessionGuard besides, since it carries no
+  // TABLE_SESSION_SYNC annotation).
+  tableEditor.loadData(newColumns, newRows);
+  if (markdownTableSession) {
+    syncMarkdownTableSession(newColumns, newRows);
+  } else {
+    pushTableToDoc(newColumns, newRows);
+  }
 });
 
 // Closes an open markdown-table session's UI state without touching the document
@@ -545,29 +603,10 @@ async function loadFile() {
       applyLayout();
     } else {
       showCsvErrors(parsed);
+      // Search/Add row/Add column listeners are registered once at module scope
+      // (see the top-level `tableSearchInput`/`tableAddRowBtn`/`tableAddColBtn`
+      // listeners above), shared with the markdown-table-session grid.
       tableEditor = mountTableGrid(tableGridMountEl, parsed.columns, parsed.rows, pushTableToDoc);
-      tableSearchInput.addEventListener('input', () => {
-        const query = tableSearchInput.value.trim().toLowerCase();
-        if (!query) {
-          tableEditor.grid.clearFilter();
-          return;
-        }
-        tableEditor.grid.setFilter(
-          (data) => Object.values(data).some((v) => String(v ?? '').toLowerCase().includes(query))
-        );
-      });
-      tableAddRowBtn.addEventListener('click', () => tableEditor.grid.addRow({}));
-      tableAddColBtn.addEventListener('click', () => {
-        const title = window.prompt('New column name');
-        if (!title) return;
-        const { columns, rows } = tableEditor.getData();
-        const newColumns = [...columns, title];
-        const newRows = rows.map((r) => [...r, '']);
-        // loadData() (unlike addColumn()) doesn't emit a dataChanged event on
-        // its own, so this button must push the change to the document itself.
-        tableEditor.loadData(newColumns, newRows);
-        pushTableToDoc(newColumns, newRows);
-      });
     }
   }
 
