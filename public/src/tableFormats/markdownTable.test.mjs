@@ -48,3 +48,34 @@ test('serializeMarkdownTable pads uneven rows to the column count', () => {
   const lines = text.trim().split('\n');
   assert.equal((lines[2].match(/\|/g) || []).length, 3);
 });
+
+test('regression: a blank middle cell does not shift later cells left', () => {
+  const doc = '| A | B | C |\n| --- | --- | --- |\n| 1 |  | 3 |\n';
+  const state = stateFor(doc);
+  const result = readTableAtCursor({ state }, 40);
+  assert.ok(result);
+  assert.deepEqual(result.columns, ['A', 'B', 'C']);
+  assert.deepEqual(result.rows, [['1', '', '3']]);
+});
+
+test('regression: a literal pipe in a cell round-trips through serialize and read', () => {
+  const text = serializeMarkdownTable([['a|b', 'c']], ['X', 'Y']);
+  const state = stateFor(text);
+  const result = readTableAtCursor({ state }, 2);
+  assert.ok(result);
+  assert.deepEqual(result.columns, ['X', 'Y']);
+  assert.deepEqual(result.rows, [['a|b', 'c']]);
+});
+
+test('regression: readTableAtCursor succeeds at the exact table start and end offsets', () => {
+  const doc = '| A | B |\n| --- | --- |\n| 1 | 2 |\n';
+  const state = stateFor(doc);
+  const interior = readTableAtCursor({ state }, 2);
+  assert.ok(interior);
+  const atStart = readTableAtCursor({ state }, interior.from);
+  const atEnd = readTableAtCursor({ state }, interior.to);
+  assert.ok(atStart, 'expected a result at the table start offset');
+  assert.ok(atEnd, 'expected a result at the table end offset');
+  assert.deepEqual(atStart.columns, ['A', 'B']);
+  assert.deepEqual(atEnd.columns, ['A', 'B']);
+});
