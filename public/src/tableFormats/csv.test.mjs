@@ -24,13 +24,26 @@ test('handles quoted fields with embedded commas and newlines', () => {
   assert.deepEqual(result.rows, [['Ada, Countess', 'Line one\nLine two']]);
 });
 
-test('pads ragged rows to the header column count with empty cells', () => {
-  const result = parseCsv('A,B,C\n1,2\n3,4,5,6\n', ',');
+test('pads a narrower row to the header column count with empty cells', () => {
+  const result = parseCsv('A,B,C\n1,2\n', ',');
   assert.deepEqual(result.columns, ['A', 'B', 'C']);
+  assert.deepEqual(result.rows, [['1', '2', '']]);
+});
+
+test('widens columns to the widest row instead of truncating a row wider than the header', () => {
+  const result = parseCsv('A,B,C\n1,2\n3,4,5,6\n', ',');
+  assert.deepEqual(result.columns, ['A', 'B', 'C', 'Column 4']);
   assert.deepEqual(result.rows, [
-    ['1', '2', ''],
-    ['3', '4', '5'],
+    ['1', '2', '', ''],
+    ['3', '4', '5', '6'],
   ]);
+  assert.deepEqual(result.errors, []);
+});
+
+test('widens even when the header itself is the narrowest row', () => {
+  const result = parseCsv('A\n1,2,3\n', ',');
+  assert.deepEqual(result.columns, ['A', 'Column 2', 'Column 3']);
+  assert.deepEqual(result.rows, [['1', '2', '3']]);
 });
 
 test('treats a header-only (zero data rows) file as valid with no rows', () => {
