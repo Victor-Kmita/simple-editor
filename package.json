@@ -25,6 +25,9 @@
     "google-auth-library": "^11.0.2",
     "googleapis": "^176.0.0",
     "markdown-it": "^14.1.0",
+    "markdown-table": "^3.0.4",
+    "papaparse": "^5.7.0",
+    "tabulator-tables": "^6.5.2",
     "yaml": "^2.9.0"
   },
   "devDependencies": {
