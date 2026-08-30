@@ -227,6 +227,33 @@ function setDirty(dirty) {
   statusEl.textContent = dirty ? 'Unsaved changes' : 'Saved';
 }
 
+function hideTablePane() {
+  // tableOversizedNoticeEl is a child of tablePaneEl (Task 6's markup). Relocate it
+  // to a full-width banner directly above #panes before hiding tablePaneEl below,
+  // so the "Showing plain text instead" message survives instead of disappearing
+  // along with the pane it lives in (verified empirically: hiding tablePaneEl
+  // without this left the notice with a real DOM presence but a getBoundingClientRect
+  // squeezed to 0 width, off past the right edge of the viewport, because the
+  // sibling editorPaneEl's flexBasis is forced to 100% below). This downgrade to
+  // 'other' is permanent for the rest of this document's session (mirroring the
+  // schema-card fallback, which also never reverts), so the notice never needs to
+  // move back.
+  if (tableOversizedNoticeEl.parentElement !== document.body) {
+    tableOversizedNoticeEl.style.padding = '16px 24px';
+    document.body.insertBefore(tableOversizedNoticeEl, panesEl);
+  }
+  // applyLayout()'s fallback branch (fileKind !== 'markdown', once fileKind has been
+  // downgraded to 'other') never touches tablePaneEl itself, only editorPaneEl — so
+  // without this, a table pane left visible from before the downgrade (display:
+  // 'block') stays visible and stale, with its search/add-row/add-col listeners
+  // still wired to the old tableEditor. Verified live: on a restore-to-oversized,
+  // the old grid stayed on screen next to the newly-restored raw text, and clicking
+  // its still-live "Add row" button re-serialized the stale grid and overwrote the
+  // just-restored document. Called from both oversized fallback branches below.
+  tablePaneEl.style.display = 'none';
+  rawToggleBtn.style.display = 'none';
+}
+
 function pushTableToDoc(columns, rows) {
   let text = serializeCsv(rows, columns, currentTableDelimiter);
   // Papa.unparse never adds a trailing newline for non-empty data (verified
@@ -358,7 +385,7 @@ async function loadFile() {
         `This file has ${parsed.rows.length} rows, over the ${TABLE_ROW_LIMIT}-row table-view limit. Showing plain text instead.`;
       tableOversizedNoticeEl.classList.remove('hidden');
       fileKind = 'other';
-      rawToggleBtn.style.display = 'none';
+      hideTablePane();
       applyLayout();
     } else {
       tableEditor = mountTableGrid(tableGridMountEl, parsed.columns, parsed.rows, pushTableToDoc);
@@ -587,10 +614,17 @@ async function reloadFromDrive() {
       tableEditor.loadData(reparsed.columns, reparsed.rows);
     } else {
       // The restored revision is larger than the row-view limit — fall back
-      // to raw text rather than show a silently-truncated grid.
+      // to raw text rather than show a silently-truncated grid. The brief's
+      // sketch for this branch never set the notice text/visibility at all
+      // (only loadFile()'s equivalent branch did) - fixed to match, so a
+      // restore-triggered fallback explains itself the same way a load-time
+      // one does, instead of silently dumping the user into raw text.
+      tableOversizedNoticeEl.textContent =
+        `This file has ${reparsed.rows.length} rows, over the ${TABLE_ROW_LIMIT}-row table-view limit. Showing plain text instead.`;
+      tableOversizedNoticeEl.classList.remove('hidden');
       fileKind = 'other';
       rawViewActive = true;
-      rawToggleBtn.style.display = 'none';
+      hideTablePane();
       applyLayout();
     }
   }
