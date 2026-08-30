@@ -33,29 +33,26 @@ function fromRowObjects(fields, data) {
 export function mountTableGrid(container, initialColumns, initialRows, onDataChanged) {
   let columns = initialColumns.slice();
   let fields = columns.map((_, i) => `col${i}`);
-  let nextFieldId = fields.length;
 
-  const searchInput = document.createElement('input');
-  searchInput.type = 'search';
-  searchInput.placeholder = 'Search...';
-  searchInput.setAttribute('aria-label', 'Search table');
-  container.appendChild(searchInput);
-
+  // `container` holds exactly one child: the actual Tabulator mount point.
+  // The app's own toolbar (search input, add-row/add-column buttons) lives
+  // in editor.html and is wired directly to this module's public API
+  // (`grid`, `loadData`, `getData`) by main.js; this module renders no UI
+  // chrome of its own. The mount is a separate element nested inside
+  // `container` (not `container` itself) so that `container` is a genuine
+  // DOM ancestor of Tabulator's root - required for the paste-event guard
+  // below, which relies on `container`'s listeners running strictly before
+  // (capture) and after (bubble) anything Tabulator attaches to its own
+  // root, regardless of when Tabulator itself gets around to registering
+  // its paste listener (verified empirically to be deferred past this
+  // function's return, not synchronous during construction, which broke an
+  // earlier version of this guard that used `container` as the Tabulator
+  // root directly: same-element bubble-phase ordering depends on
+  // registration order, and Tabulator's own listener could end up
+  // registered after the wrapper's, running the guard's "clear + emit"
+  // step before any row mutation happened instead of after).
   const gridEl = document.createElement('div');
   container.appendChild(gridEl);
-
-  const toolbar = document.createElement('div');
-  const addRowBtn = document.createElement('button');
-  addRowBtn.type = 'button';
-  addRowBtn.textContent = 'Add row';
-  addRowBtn.setAttribute('aria-label', 'Add row');
-  const addColBtn = document.createElement('button');
-  addColBtn.type = 'button';
-  addColBtn.textContent = 'Add column';
-  addColBtn.setAttribute('aria-label', 'Add column');
-  toolbar.appendChild(addRowBtn);
-  toolbar.appendChild(addColBtn);
-  container.appendChild(toolbar);
 
   function buildColumnDef(field, title) {
     return {
@@ -159,12 +156,21 @@ export function mountTableGrid(container, initialColumns, initialRows, onDataCha
   // 2-row paste was ["dataChanged", "dataChanged", "clipboardPasted"], not the
   // reverse). So a guard set inside a "clipboardPasted" handler is too late to
   // suppress those row-level events. Instead, bracket the native DOM "paste"
-  // event itself: a capture-phase listener on `container` (an ancestor of
-  // Tabulator's root element) necessarily runs before Tabulator's own
-  // bubble-phase paste listener, and a bubble-phase listener on the same
-  // `container` necessarily runs after it (bubbling reaches the closer
-  // ancestor, Tabulator's root element, before the farther one) - verified
-  // empirically with a synthetic "paste" event dispatched on a cell element.
+  // event itself on `container`, a genuine ancestor of `gridEl` (Tabulator's
+  // root): a capture-phase listener on `container` necessarily runs before
+  // any listener Tabulator attaches to `gridEl` or its descendants
+  // (capturing always proceeds from the outermost ancestor inward, before
+  // the event even reaches the target), and a bubble-phase listener on
+  // `container` necessarily runs after them (bubbling proceeds from the
+  // target outward, so it reaches a farther ancestor last). This holds
+  // regardless of when Tabulator gets around to registering its own paste
+  // listener - verified empirically that this differs from a same-element
+  // setup, where Tabulator's clipboard listener turned out to be attached
+  // asynchronously (after this function returns), which broke a same-element
+  // version of this guard: a bubble-phase listener registered on the same
+  // element as Tabulator's own fires in registration order, so ours would
+  // run its "clear + emit" step before Tabulator had even attached its own
+  // listener, let alone processed the paste.
   container.addEventListener('paste', () => {
     pasting = true;
   }, true);
@@ -185,7 +191,6 @@ export function mountTableGrid(container, initialColumns, initialRows, onDataCha
   function applyLoad(newColumns, newRows) {
     columns = newColumns.slice();
     fields = columns.map((_, i) => `col${i}`);
-    nextFieldId = fields.length;
     grid.setColumns(buildAllColumnDefs());
     grid.setData(toRowObjects(fields, newRows));
   }
@@ -215,33 +220,6 @@ export function mountTableGrid(container, initialColumns, initialRows, onDataCha
     fields = displayedFields;
     columns = newColumns;
     emitChange();
-  });
-
-  addRowBtn.addEventListener('click', () => {
-    const emptyRow = {};
-    fields.forEach((field) => {
-      emptyRow[field] = '';
-    });
-    grid.addRow(emptyRow);
-  });
-
-  addColBtn.addEventListener('click', () => {
-    const title = window.prompt('New column name');
-    if (!title) return;
-    const field = `col${nextFieldId}`;
-    nextFieldId += 1;
-    columns.push(title);
-    fields.push(field);
-    grid.addColumn(buildColumnDef(field, title)).then(() => emitChange());
-  });
-
-  searchInput.addEventListener('input', () => {
-    const query = searchInput.value.trim().toLowerCase();
-    if (!query) {
-      grid.clearFilter();
-      return;
-    }
-    grid.setFilter((data) => fields.some((field) => String(data[field] ?? '').toLowerCase().includes(query)));
   });
 
   return {
