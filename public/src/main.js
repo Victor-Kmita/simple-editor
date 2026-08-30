@@ -34,6 +34,7 @@ const rawToggleBtn = document.getElementById('raw-toggle-btn');
 const tablePaneEl = document.getElementById('table-pane');
 const tableGridMountEl = document.getElementById('table-grid-mount');
 const tableOversizedNoticeEl = document.getElementById('table-oversized-notice');
+const tableMalformedNoticeEl = document.getElementById('table-malformed-notice');
 const tableSearchInput = document.getElementById('table-search');
 const tableAddRowBtn = document.getElementById('table-add-row-btn');
 const tableAddColBtn = document.getElementById('table-add-col-btn');
@@ -258,6 +259,26 @@ function hideTablePane() {
   // just-restored document. Called from both oversized fallback branches below.
   tablePaneEl.style.display = 'none';
   rawToggleBtn.style.display = 'none';
+}
+
+// Spec requirement: "malformed CSV/TSV ... still opens in grid mode with a warning
+// banner (same visual treatment as an invalid-YAML warning in the card editor)".
+// The card editor has no such document-level banner to mirror (parseCardFile just
+// returns null on a parse failure and the file falls back to fileKind 'other' with
+// no notice at all) -- verified by reading cardDocument.js/cardForm.js rather than
+// assuming the spec's cross-reference still matches the shipped code. Reusing
+// #table-oversized-notice's structural pattern (a banner directly above the
+// toolbar, toggled by a 'hidden' class) is the closest actual precedent in this
+// codebase. Called from every parseCsv() call site that can leave the grid mounted
+// (loadFile's non-oversized branch, reloadFromDrive's non-oversized branch, and
+// rawToggleBtn's grid-remount branch) so a clean re-parse also clears a stale
+// warning left over from a previous malformed load.
+function showCsvErrors(parsed) {
+  const hasErrors = parsed.errors && parsed.errors.length > 0;
+  tableMalformedNoticeEl.textContent = hasErrors
+    ? `This file has ${parsed.errors.length} formatting ${parsed.errors.length === 1 ? 'issue' : 'issues'} (unbalanced quotes or similar), showing the best-effort parse.`
+    : '';
+  tableMalformedNoticeEl.classList.toggle('hidden', !hasErrors);
 }
 
 function pushTableToDoc(columns, rows) {
@@ -523,6 +544,7 @@ async function loadFile() {
       hideTablePane();
       applyLayout();
     } else {
+      showCsvErrors(parsed);
       tableEditor = mountTableGrid(tableGridMountEl, parsed.columns, parsed.rows, pushTableToDoc);
       tableSearchInput.addEventListener('input', () => {
         const query = tableSearchInput.value.trim().toLowerCase();
@@ -776,6 +798,7 @@ async function reloadFromDrive() {
     const reparsed = parseCsv(file.content, currentTableDelimiter);
     if (reparsed.rows.length <= TABLE_ROW_LIMIT) {
       tableTrailingNewline = /\n$/.test(file.content);
+      showCsvErrors(reparsed);
       tableEditor.loadData(reparsed.columns, reparsed.rows);
     } else {
       // The restored revision is larger than the row-view limit — fall back
@@ -1179,6 +1202,7 @@ rawToggleBtn.addEventListener('click', () => {
     } else if (fileKind === 'table') {
       const reparsed = parseCsv(text, currentTableDelimiter);
       tableTrailingNewline = /\n$/.test(text);
+      showCsvErrors(reparsed);
       tableEditor.loadData(reparsed.columns, reparsed.rows);
     }
   }

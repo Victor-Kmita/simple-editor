@@ -391,6 +391,13 @@ body.dragging { user-select: none; cursor: col-resize; }
   color: var(--text-2); font-size: 0.875rem; padding: 16px 0;
 }
 #table-oversized-notice.hidden { display: none; }
+/* Same structural treatment as #table-oversized-notice (a banner directly above
+   the toolbar, inside #table-pane), but in --error since this reports an actual
+   data-quality problem (malformed CSV/TSV) rather than a benign size fallback. */
+#table-malformed-notice {
+  color: var(--error); font-size: 0.875rem; padding: 16px 0;
+}
+#table-malformed-notice.hidden { display: none; }
 
 /* Overrides on top of Tabulator v6.5.2's own dist/css/tabulator.css, which
    this app does not yet load anywhere (verified empirically: no Tabulator
