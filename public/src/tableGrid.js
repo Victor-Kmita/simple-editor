@@ -60,11 +60,36 @@ export function mountTableGrid(container, initialColumns, initialRows, onDataCha
   const gridEl = document.createElement('div');
   container.appendChild(gridEl);
 
+  // Tabulator's default header rendering does `el.innerHTML = title` unsanitized
+  // (verified against the installed v6.5.2 source: Column.js's
+  // _formatColumnHeaderTitle falls through to `el.innerHTML = contents` whenever
+  // no titleFormatter is set). A CSV/TSV header row or a markdown table's header
+  // row is untrusted document content, so without this a title like
+  // `<img src=x onerror=...>` executes script in the app's own origin just from
+  // opening a file. Returning a real DOM Text node here (rather than a string,
+  // even an escaped one) is handled by Column.js's own formatHeader switch
+  // (`contents instanceof Node` -> `el.appendChild(contents)`), which sidesteps
+  // HTML entirely -- no escaping logic to get wrong.
+  //
+  // Deliberately reads `cell.getColumn().getDefinition().title` instead of
+  // `cell.getValue()`: the mock cell's getValue() returns whatever title string
+  // Column.js's _buildColumnHeaderTitle passed down, which for a genuinely empty
+  // title is the literal sentinel string "&nbsp;" (its `def.title || "&nbsp;"`
+  // fallback) -- indistinguishable from a real column literally titled "&nbsp;".
+  // Reading the column's own definition directly returns the real title (including
+  // a real empty string) with no sentinel involved, so an empty-titled column
+  // renders as a blank header instead of the literal visible text "&nbsp;".
+  function renderHeaderTitle(cell) {
+    const title = cell.getColumn().getDefinition().title;
+    return document.createTextNode(title == null ? '' : String(title));
+  }
+
   function buildColumnDef(field, title) {
     return {
       title,
       field,
       editor: 'input',
+      titleFormatter: renderHeaderTitle,
       headerContextMenu: () => [
         {
           label: 'Rename column',
