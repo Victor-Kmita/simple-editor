@@ -73,3 +73,17 @@ test('serializeCsv uses a tab delimiter for TSV', () => {
   const tsv = serializeCsv([['Ada', 'a@b.com']], ['Name', 'Email'], '\t');
   assert.equal(tsv.split('\n')[0], 'Name\tEmail');
 });
+
+test('handles large CSV files (200k rows) without stack overflow', () => {
+  // Regression test: the previous spread-based columnCount computation
+  // would throw RangeError at ~100k-130k rows due to argument spread.
+  // This test verifies that parseCsv completes without throwing on large files.
+  const header = 'A,B,C\n';
+  const rows = Array(200000).fill('1,2,3').join('\n');
+  const csv = header + rows + '\n';
+
+  const result = parseCsv(csv, ',');
+  assert.equal(result.columns.length, 3);
+  assert.equal(result.rows.length, 200000);
+  assert.ok(result.rows.every(row => row.length === 3));
+});

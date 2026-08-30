@@ -9,7 +9,7 @@ export function parseCsv(text, delimiter) {
   // Instead, widen the column set to the widest row in the file (auto-naming the
   // extra columns) so every row's field count is <= the new column count and no data
   // is ever dropped; only padding (never truncation) is needed below.
-  const columnCount = Math.max(header.length, 0, ...body.map((row) => row.length));
+  const columnCount = body.reduce((max, row) => Math.max(max, row.length), Math.max(header.length, 0));
   const columns = header.slice();
   while (columns.length < columnCount) columns.push(`Column ${columns.length + 1}`);
   const rows = body.map((row) => {
