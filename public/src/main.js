@@ -646,11 +646,23 @@ function insertTable(cols, rows) {
   ];
   const line = view.state.doc.lineAt(view.state.selection.main.head);
   const prefix = line.length ? '\n\n' : '';
+  const insertFrom = line.to;
   view.dispatch({
-    changes: { from: line.to, insert: `${prefix}${lines.join('\n')}\n` },
-    selection: { anchor: line.to + prefix.length + 2 },
+    changes: { from: insertFrom, insert: `${prefix}${lines.join('\n')}\n` },
+    selection: { anchor: insertFrom + prefix.length + 2 },
   });
   view.focus();
+
+  // Range of the table text just inserted, in the post-insertion document: starts
+  // right after the prefix (skipped blank lines), ends right after the last row's
+  // last character -- i.e. excluding the trailing '\n' appended above, matching
+  // readTableAtCursor's node.to convention (serializeMarkdownTable appends its own
+  // trailing '\n', so the guarded range must not already include one or the sync
+  // dispatch would leave a duplicate/missing blank line).
+  const tableFrom = insertFrom + prefix.length;
+  const tableTo = tableFrom + lines.join('\n').length;
+  const emptyRows = Array.from({ length: rows }, () => Array.from({ length: cols }, () => ''));
+  openMarkdownTableSession(tableFrom, tableTo, headerCells, emptyRows);
 }
 
 for (let r = 1; r <= GRID_SIZE; r++) {
