@@ -1,4 +1,5 @@
 import { TabulatorFull as Tabulator } from 'tabulator-tables';
+import 'tabulator-tables/dist/css/tabulator.css';
 
 const DELETE_FIELD = '__delete';
 
