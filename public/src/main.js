@@ -356,6 +356,20 @@ function openMarkdownTableSession(from, to, columns, rows) {
   });
 }
 
+// Shared with the updateListener below: recomputes "Edit as grid"'s disabled state
+// from the current cursor position. Needed here too because closing a session
+// (Done) never dispatches a CM transaction on its own (markdownTableSession = null
+// plus view.focus() triggers no ViewUpdate), so without an explicit call the
+// button was left showing whatever disabled state the session forced at open time
+// until the next unrelated keystroke or click moved the cursor. Verified live:
+// clicking Done while the cursor's mapped position was still inside the
+// just-edited table left the button disabled until a further click.
+function updateEditTableButtonState() {
+  if (fileKind !== 'markdown' || markdownTableSession) return;
+  const table = readTableAtCursor(view, view.state.selection.main.head);
+  editTableBtn.disabled = !table;
+}
+
 editTableBtn.addEventListener('click', () => {
   const table = readTableAtCursor(view, view.state.selection.main.head);
   if (!table) return;
@@ -369,6 +383,7 @@ tableDoneBtn.addEventListener('click', () => {
   tablePaneEl.style.display = 'none';
   applyLayout();
   view.focus();
+  updateEditTableButtonState();
 });
 
 async function loadFile() {
@@ -444,10 +459,7 @@ async function loadFile() {
       clearTimeout(autosaveTimer);
       if (text !== originalContent) autosaveTimer = setTimeout(save, AUTOSAVE_DELAY);
     }
-    if (fileKind === 'markdown' && !markdownTableSession) {
-      const table = readTableAtCursor(view, update.state.selection.main.head);
-      editTableBtn.disabled = !table;
-    }
+    updateEditTableButtonState();
   });
 
   const langExtensions = [];

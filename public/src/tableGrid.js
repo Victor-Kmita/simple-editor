@@ -12,6 +12,12 @@ function makeDeleteColumnDef() {
     hozAlign: 'center',
     headerSort: false,
     frozen: true,
+    // Excluded from clipboard export (Tabulator's Export module otherwise falls
+    // back to `column.visible && column.field` for any column without an explicit
+    // `clipboard` flag, and this column has both) -- verified live: without this,
+    // Ctrl/Cmd+C copy prefixed every row with a spurious empty tab-delimited field
+    // for this UI-only button column, which isn't part of the document's data.
+    clipboard: false,
     cellClick: (e, cell) => cell.getRow().delete(),
   };
 }
