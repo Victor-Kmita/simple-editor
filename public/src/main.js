@@ -345,6 +345,7 @@ const tableSessionRangeTracker = EditorView.updateListener.of((update) => {
   if (!markdownTableSession || !update.docChanged) return;
   const { from, to } = markdownTableSession;
   markdownTableSession = {
+    ...markdownTableSession, // preserves `align`, captured once at session-open time
     from: update.changes.mapPos(from, 1),
     to: update.changes.mapPos(to, -1),
   };
@@ -361,7 +362,7 @@ function syncMarkdownTableSession(newColumns, newRows) {
   // markdownTableSession was set to null): without this check, the destructure
   // below throws on a null session instead of silently no-oping.
   if (!markdownTableSession) return;
-  const text = serializeMarkdownTable(newRows, newColumns);
+  const text = serializeMarkdownTable(newRows, newColumns, markdownTableSession.align);
   const { from: sessionFrom, to: sessionTo } = markdownTableSession;
   view.dispatch({
     changes: { from: sessionFrom, to: sessionTo, insert: text },
@@ -371,8 +372,12 @@ function syncMarkdownTableSession(newColumns, newRows) {
   // updateListener, which fires synchronously during the dispatch above.
 }
 
-function openMarkdownTableSession(from, to, columns, rows) {
-  markdownTableSession = { from, to };
+function openMarkdownTableSession(from, to, columns, rows, align) {
+  // `align` is positional (index N === the Nth column at session-open time): it
+  // doesn't track column deletes/moves made through the grid during the session
+  // (a known limitation -- see markdownTable.js), so it's captured once here and
+  // left untouched by the rest of the session's lifecycle.
+  markdownTableSession = { from, to, align };
   editTableBtn.disabled = true;
   modeBtn.disabled = true; // switching Plain/Markdown/Split/View mid-session would
                             // fight applyLayout()'s markdown branch, which knows
@@ -408,7 +413,7 @@ function updateEditTableButtonState() {
 editTableBtn.addEventListener('click', () => {
   const table = readTableAtCursor(view, view.state.selection.main.head);
   if (!table) return;
-  openMarkdownTableSession(table.from, table.to, table.columns, table.rows);
+  openMarkdownTableSession(table.from, table.to, table.columns, table.rows, table.align);
 });
 
 // #table-toolbar (search, Add row, Add column) is shared by both grid modes:
@@ -759,7 +764,8 @@ function insertTable(cols, rows) {
   const tableFrom = insertFrom + prefix.length;
   const tableTo = tableFrom + lines.join('\n').length;
   const emptyRows = Array.from({ length: rows }, () => Array.from({ length: cols }, () => ''));
-  openMarkdownTableSession(tableFrom, tableTo, headerCells, emptyRows);
+  // A freshly grid-authored table has no pre-existing alignment to preserve.
+  openMarkdownTableSession(tableFrom, tableTo, headerCells, emptyRows, []);
 }
 
 for (let r = 1; r <= GRID_SIZE; r++) {

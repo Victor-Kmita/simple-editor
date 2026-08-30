@@ -53,6 +53,32 @@ function resolveTableNode(tree, pos) {
   return null;
 }
 
+// The GFM delimiter row (e.g. "| :--- | ---: | :---: |") parses as a SINGLE
+// TableDelimiter node spanning the whole line -- a direct child of Table, sibling
+// of TableHeader/TableRow (verified against the installed @lezer/markdown source:
+// its Table block parser pushes `[TableHeader, TableDelimiter]` as the first two
+// rows, with the delimiter element spanning the entire raw line). This is
+// different from the single-character TableDelimiter nodes used as cell
+// separators *inside* TableHeader/TableRow (see readRowCells above) -- same node
+// name, different structural role, disambiguated here by only looking at Table's
+// direct children. Returns markdown-table's own per-column alignment codes
+// ('l'/'r'/'c'/'' for none) so an existing table's alignment can be threaded
+// straight into serializeMarkdownTable's `align` option.
+function parseAlignmentRow(text) {
+  let s = text.trim();
+  if (s.startsWith('|')) s = s.slice(1);
+  if (s.endsWith('|')) s = s.slice(0, -1);
+  return s.split('|').map((cell) => {
+    const c = cell.trim();
+    const left = c.startsWith(':');
+    const right = c.endsWith(':');
+    if (left && right) return 'c';
+    if (right) return 'r';
+    if (left) return 'l';
+    return '';
+  });
+}
+
 export function readTableAtCursor(view, pos) {
   const tree = syntaxTree(view.state);
   const node = resolveTableNode(tree, pos);
@@ -60,15 +86,20 @@ export function readTableAtCursor(view, pos) {
 
   const doc = view.state.doc;
   const rowsOut = [];
+  let align = [];
   const cursor = node.cursor();
   cursor.firstChild();
   do {
+    if (cursor.name === DELIMITER_NODE) {
+      align = parseAlignmentRow(doc.sliceString(cursor.from, cursor.to));
+      continue;
+    }
     if (cursor.name !== HEADER_NODE && cursor.name !== ROW_NODE) continue;
     rowsOut.push(readRowCells(cursor.node, doc));
   } while (cursor.nextSibling());
 
   const [columns, ...rows] = rowsOut;
-  return { from: node.from, to: node.to, columns, rows };
+  return { from: node.from, to: node.to, columns, rows, align };
 }
 
 // Escape backslash FIRST, then pipe -- so unescape can reverse in the opposite order
@@ -86,7 +117,15 @@ function unescapePipe(value) {
   return value.replace(/\\\|/g, '|').replace(/\\\\/g, '\\');
 }
 
-export function serializeMarkdownTable(rows, columns) {
+// `align` is markdown-table's own per-column alignment code array ('l'/'r'/'c'/''),
+// as produced by readTableAtCursor's parseAlignmentRow -- defaults to `[]` (no
+// alignment markers, markdown-table's own default) for callers with nothing to
+// preserve (e.g. a brand-new grid-authored table). Sliced to columnCount so a
+// stale, over-long array (e.g. from a column having since been deleted) can't
+// leave sizing/consistency to chance -- markdown-table already ignores entries
+// past the actual column count and defaults missing ones to '', so this is a
+// defensive trim rather than a correctness requirement.
+export function serializeMarkdownTable(rows, columns, align = []) {
   const columnCount = columns.length;
   const paddedRows = rows.map((row) => {
     const padded = row.slice(0, columnCount);
@@ -95,5 +134,5 @@ export function serializeMarkdownTable(rows, columns) {
   });
   const escapedColumns = columns.map(escapePipe);
   const escapedRows = paddedRows.map((row) => row.map(escapePipe));
-  return markdownTable([escapedColumns, ...escapedRows]) + '\n';
+  return markdownTable([escapedColumns, ...escapedRows], { align: align.slice(0, columnCount) }) + '\n';
 }

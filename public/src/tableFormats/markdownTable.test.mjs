@@ -98,3 +98,35 @@ test('regression: a cell ending in a bare backslash (no pipe) round-trips exactl
   assert.ok(result);
   assert.deepEqual(result.rows, [[value, 'other']]);
 });
+
+test('readTableAtCursor parses mixed GFM alignment markers from the delimiter row', () => {
+  const doc = '| Left | Center | Right | None |\n| :--- | :---: | ---: | --- |\n| a | b | c | d |\n';
+  const state = stateFor(doc);
+  const result = readTableAtCursor({ state }, 2);
+  assert.ok(result);
+  assert.deepEqual(result.align, ['l', 'c', 'r', '']);
+});
+
+test('serializeMarkdownTable renders alignment markers from the align option', () => {
+  const text = serializeMarkdownTable([['a', 'b', 'c']], ['Left', 'Center', 'Right'], ['l', 'c', 'r']);
+  const lines = text.trim().split('\n');
+  assert.equal(lines[1], '| :--- | :----: | ----: |');
+});
+
+test('serializeMarkdownTable defaults to no alignment markers when align is omitted', () => {
+  const text = serializeMarkdownTable([['a', 'b']], ['X', 'Y']);
+  const lines = text.trim().split('\n');
+  assert.equal(lines[1], '| - | - |');
+});
+
+test('regression: GFM alignment round-trips through read then serialize unchanged', () => {
+  const original = '| Left | Center | Right |\n| :--- | :---: | ---: |\n| a | b | c |\n';
+  const state = stateFor(original);
+  const result = readTableAtCursor({ state }, 2);
+  assert.ok(result);
+  const reserialized = serializeMarkdownTable(result.rows, result.columns, result.align);
+  const reState = stateFor(reserialized);
+  const reResult = readTableAtCursor({ state: reState }, 2);
+  assert.deepEqual(reResult.align, result.align);
+  assert.deepEqual(reResult.align, ['l', 'c', 'r']);
+});
