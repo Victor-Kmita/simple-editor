@@ -471,8 +471,12 @@ body.dragging { user-select: none; cursor: col-resize; }
    rules are intentionally unscoped. Matches this app's existing .menu /
    .menu-item language (see rules above, lines ~59-71) rather than
    Tabulator's own default menu look. Relies on style.css loading after
-   Tabulator's own base stylesheet for the equal-specificity .tabulator-menu
-   .tabulator-menu-item rule below to win by source order. */
+   Tabulator's own base stylesheet so the equal-specificity rules below win
+   by source order. The hover rule instead matches Tabulator's own
+   :not(.tabulator-menu-item-disabled) compound to reach the same (0,4,0)
+   specificity as its base rule - a plain :hover rule here is (0,3,0) and
+   loses to the base rule regardless of load order, since specificity is
+   compared before source order in the cascade. */
 .tabulator-popup-container.tabulator-menu {
   background: var(--surface); border: none; border-radius: 8px;
   box-shadow: 0 4px 8px rgba(60, 64, 67, 0.3), 0 1px 3px rgba(60, 64, 67, 0.15);
@@ -481,7 +485,7 @@ body.dragging { user-select: none; cursor: col-resize; }
 .tabulator-menu .tabulator-menu-item {
   padding: 8px 20px; color: var(--text-1);
 }
-.tabulator-menu .tabulator-menu-item:hover {
+.tabulator-menu .tabulator-menu-item:not(.tabulator-menu-item-disabled):hover {
   background: var(--hover-1); cursor: pointer;
 }
 .tabulator-menu .tabulator-menu-separator { border-top: 1px solid var(--border-2); }
