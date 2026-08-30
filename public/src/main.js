@@ -637,7 +637,15 @@ const tableGrid = document.getElementById('table-grid');
 const tableGridLabel = document.getElementById('table-grid-label');
 
 function insertTable(cols, rows) {
-  if (!view) return;
+  // A session already open (via #edit-table-btn, or a prior insert) has its own
+  // guarded [from, to) range and mounted grid. Inserting more text here could land
+  // inside that range (silently dropped by tableSessionGuard while this function
+  // still computed a now-bogus tableFrom/tableTo and opened a second session on it),
+  // or just outside it (still clobbering the open session's grid/state with no
+  // warning when openMarkdownTableSession overwrites markdownTableSession and
+  // re-mounts the DOM). Bailing out here keeps "Insert table" a no-op while a
+  // session is open, exactly like it already is a no-op with no view attached.
+  if (!view || markdownTableSession) return;
   const headerCells = Array.from({ length: cols }, (_, i) => `Header ${i + 1}`);
   const lines = [
     `| ${headerCells.join(' | ')} |`,
