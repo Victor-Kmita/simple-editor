@@ -122,45 +122,6 @@ export function mountTableGrid(container, initialColumns, initialRows, onDataCha
     return [makeDeleteColumnDef(), ...fields.map((field, i) => buildColumnDef(field, columns[i]))];
   }
 
-  // Tabulator's built-in "table" paste parser falls back to matching pasted
-  // columns by position (columnManager.columnsByIndex) when it can't match
-  // a header row by title or field name. Verified empirically that this
-  // positional list includes our frozen delete-button column at index 0,
-  // which silently absorbs the first pasted value and shifts every other
-  // value one column to the left, dropping the last real column's data.
-  // This custom parser mirrors the built-in one's title/field/positional
-  // priority but matches only against our own `columns`/`fields`, which
-  // never include the delete column.
-  function pasteParser(clipboard) {
-    const lines = clipboard.split('\n');
-    if (!lines.length || (lines.length === 1 && lines[0].split('\t').length < 2)) {
-      return false;
-    }
-    const grid2d = lines.map((line) => line.split('\t'));
-
-    let headerFields = grid2d[0].map((value) => {
-      const idx = columns.findIndex((title) => value && title && value.trim() === title.trim());
-      return idx === -1 ? null : fields[idx];
-    });
-    let hasHeader = headerFields.every((f) => f !== null);
-
-    if (!hasHeader) {
-      headerFields = grid2d[0].map((value) => (value && fields.includes(value.trim()) ? value.trim() : null));
-      hasHeader = headerFields.every((f) => f !== null);
-    }
-
-    const dataRows = hasHeader ? grid2d.slice(1) : grid2d;
-    const fieldMap = hasHeader ? headerFields : fields;
-
-    return dataRows.map((line) => {
-      const obj = {};
-      line.forEach((value, i) => {
-        if (fieldMap[i]) obj[fieldMap[i]] = value;
-      });
-      return obj;
-    });
-  }
-
   const grid = new Tabulator(gridEl, {
     data: toRowObjects(fields, initialRows),
     columns: buildAllColumnDefs(),
@@ -168,8 +129,24 @@ export function mountTableGrid(container, initialColumns, initialRows, onDataCha
     movableColumns: true,
     addRowPos: 'bottom',
     clipboard: true,
-    clipboardPasteAction: 'insert',
-    clipboardPasteParser: pasteParser,
+    // The spec calls for paste to land "into a selected range of cells/rows"
+    // (Excel/Sheets semantics), not always append new rows at the bottom --
+    // 'insert' (the default, used up through Task 9) always appended, which
+    // is now more visibly wrong since selectableRange's Excel-like range-
+    // selection UI implies range-paste semantics. 'range' is a real built-in
+    // pair, not a guess: verified against the installed v6.5.2 source
+    // (SelectRange module's extensions/clipboard/{pasteActions,pasteParsers}.js,
+    // registered into Clipboard.pasteActions/pasteParsers via SelectRange's
+    // moduleExtensions) -- there is no generic "range" concept in Clipboard.js
+    // itself. Both anchor on `selectRange.activeRange`'s actual start CELL
+    // object (via indexOf into the same visible-columns list on both the
+    // parser and action sides), not a raw guessed position, so unlike
+    // Tabulator's default "table" parser this doesn't need the previous
+    // custom pasteParser's workaround for the frozen delete-button column
+    // silently absorbing position 0 -- the anchor is the real clicked column,
+    // wherever it is in that list.
+    clipboardPasteAction: 'range',
+    clipboardPasteParser: 'range',
     // Default is 'focus', which enters edit mode on the very first click and
     // never lets a cell sit in the plain "selected" state. Tabulator's
     // Keybindings module no-ops the copy shortcut while an editor is active,
@@ -192,6 +169,20 @@ export function mountTableGrid(container, initialColumns, initialRows, onDataCha
     selectableRange: true,
     clipboardCopyRowRange: 'range',
     clipboardCopyConfig: { columnHeaders: false },
+    // SelectRange defaults to auto-selecting cell [0,0] on load (and after every
+    // data reload) so keyboard range-navigation works before any click. Verified
+    // empirically that with the frozen delete-button column occupying visible
+    // column index 0, that default range anchors range-paste (see
+    // clipboardPasteAction/clipboardPasteParser: 'range' below) on the delete
+    // column instead of a real data column -- pasting with nothing manually
+    // selected silently shifted every value one column to the right, dumping the
+    // first pasted column into the invisible delete-button field. Disabling it
+    // makes "nothing selected" a true no-op (Tabulator's paste parser returns
+    // false and the paste is dropped, firing "clipboardPasteError") instead of
+    // silently corrupting data; a real click before pasting (the only realistic
+    // usage) still creates its own proper range immediately via cell-mousedown,
+    // unaffected by this.
+    selectableRangeInitializeDefault: false,
   });
 
   let pasting = false;
