@@ -79,3 +79,22 @@ test('regression: readTableAtCursor succeeds at the exact table start and end of
   assert.deepEqual(atStart.columns, ['A', 'B']);
   assert.deepEqual(atEnd.columns, ['A', 'B']);
 });
+
+test('regression: a cell with a backslash immediately before a pipe round-trips exactly', () => {
+  const value = 'a\\|b'; // 4 literal chars: a, backslash, pipe, b
+  const text = serializeMarkdownTable([[value, 'other']], ['X', 'Y']);
+  const state = stateFor(text);
+  const result = readTableAtCursor({ state }, 2);
+  assert.ok(result);
+  assert.deepEqual(result.columns, ['X', 'Y']);
+  assert.deepEqual(result.rows, [[value, 'other']]);
+});
+
+test('regression: a cell ending in a bare backslash (no pipe) round-trips exactly', () => {
+  const value = 'abc\\'; // 4 literal chars: a, b, c, backslash
+  const text = serializeMarkdownTable([[value, 'other']], ['X', 'Y']);
+  const state = stateFor(text);
+  const result = readTableAtCursor({ state }, 2);
+  assert.ok(result);
+  assert.deepEqual(result.rows, [[value, 'other']]);
+});

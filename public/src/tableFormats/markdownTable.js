@@ -71,12 +71,19 @@ export function readTableAtCursor(view, pos) {
   return { from: node.from, to: node.to, columns, rows };
 }
 
+// Escape backslash FIRST, then pipe -- so unescape can reverse in the opposite order
+// (pipe-escape first, then backslash-escape) and round-trip cleanly. Escaping pipe
+// before backslash would let a pre-existing backslash immediately before a pipe (e.g.
+// the 4-char value a\|b) come out as a\\|b, which CommonMark reads back as an escaped
+// backslash (\\  -> literal \) followed by a live, unescaped | delimiter -- a phantom
+// column. Backslash-first avoids that: \ -> \\ then | -> \| makes a\|b into a\\\|b,
+// which CommonMark's left-to-right escape pairing reconstructs as a\|b exactly.
 function escapePipe(value) {
-  return String(value).replace(/\|/g, '\\|');
+  return String(value).replace(/\\/g, '\\\\').replace(/\|/g, '\\|');
 }
 
 function unescapePipe(value) {
-  return value.replace(/\\\|/g, '|');
+  return value.replace(/\\\|/g, '|').replace(/\\\\/g, '\\');
 }
 
 export function serializeMarkdownTable(rows, columns) {
