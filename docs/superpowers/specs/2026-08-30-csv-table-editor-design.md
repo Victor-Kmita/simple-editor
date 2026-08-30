@@ -33,7 +33,7 @@ In scope:
 - Block paste from clipboard (tab/newline-separated data, e.g. pasted from
   Google Sheets or Excel) into a selected range of cells/rows.
 - Search and filter across the grid.
-- Comfortable performance up to 2000 rows (virtualized rendering). This
+- Comfortable performance up to 1000 rows (virtualized rendering). This
   number is a deliberately simple, adjustable starting point, not a
   measured limit — it can move once real files are tried against it. Above
   it, the file falls back to text-only view with a notice — no table-grid
@@ -129,9 +129,9 @@ is a deliberate simplification, not an oversight.
    is nothing format-specific to lose.
 4. **History restore**: a restored revision's text is re-parsed and the grid
    reloaded, same pattern as the card editor's history integration.
-5. **Row-count guard**: if `parseCsv` yields more rows than the comfortable
-   threshold (a few thousand), `#table-pane` is not mounted; the file stays
-   in plain text view with a notice explaining why.
+5. **Row-count guard**: if `parseCsv` yields more than 1000 rows,
+   `#table-pane` is not mounted; the file stays in plain text view with a
+   notice explaining why.
 
 ## Data flow: inline markdown table
 
