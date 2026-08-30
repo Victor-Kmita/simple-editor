@@ -278,8 +278,14 @@ function pushTableToDoc(columns, rows) {
 // without this bypass, clicking a grid cell during a session threw the change away and
 // the raw text never updated; with it, grid edits sync while hand-typing into the same
 // range is still blocked.
+//
+// Uses exact equality on the annotation value rather than Transaction.isUserEvent
+// (which does CM6's dotted-prefix matching, e.g. "table-session-sync.foo" would also
+// match "table-session-sync") -- not exploitable today since nothing else in this file
+// sets a more specific variant of this event, but exact equality removes the
+// possibility entirely for whoever adds one later.
 const tableSessionGuard = EditorState.changeFilter.of((tr) => {
-  if (tr.isUserEvent(TABLE_SESSION_SYNC)) return true;
+  if (tr.annotation(Transaction.userEvent) === TABLE_SESSION_SYNC) return true;
   if (!markdownTableSession) return true;
   const { from, to } = markdownTableSession;
   let allowed = true;
@@ -298,16 +304,28 @@ const tableSessionGuard = EditorState.changeFilter.of((tr) => {
 // editing a grid cell spliced the new serialized table into the old (now-wrong) byte
 // offsets, producing a garbled document with duplicated/truncated table rows. Mapping
 // through update.changes on every doc change (including the sync dispatch itself)
-// fixes this; assoc -1/+1 keep a change that exactly replaces [from, to) (the sync
-// dispatch's own case) mapping to the same range the callback would have computed by
-// hand, so the manual recompute in openMarkdownTableSession's callback was removed as
-// redundant once this listener covers both cases uniformly.
+// fixes this.
+//
+// assoc must be +1 at `from` and -1 at `to` (NOT -1/+1) to match tableSessionGuard's
+// own boundary semantics: the guard treats an insertion exactly at `from` or exactly
+// at `to` as OUTSIDE the guarded range (`chFrom < to && chTo > from` is false at
+// either boundary), so the tracker must map those same boundary-exact insertions to
+// EXCLUDE them from the new range too, not absorb them. With -1/+1 (the initially
+// shipped, incorrect version) a manual edit typed exactly at the table's boundary --
+// which the guard correctly allows through, and which the UI actively invites since
+// readTableAtCursor treats pos === table.from/to as "inside" for enabling the button
+// -- got silently absorbed into the tracked range and then deleted by the next grid
+// sync. Verified live after the fix: inserting text immediately before the table,
+// then triggering a grid-driven sync, leaves the manually-typed boundary text intact.
+// This does not regress the sync dispatch's own full-range-replace case (verified
+// live): assoc is irrelevant there since the change's start/end land exactly on the
+// pre-change from/to with no ambiguous shared boundary content on either side.
 const tableSessionRangeTracker = EditorView.updateListener.of((update) => {
   if (!markdownTableSession || !update.docChanged) return;
   const { from, to } = markdownTableSession;
   markdownTableSession = {
-    from: update.changes.mapPos(from, -1),
-    to: update.changes.mapPos(to, 1),
+    from: update.changes.mapPos(from, 1),
+    to: update.changes.mapPos(to, -1),
   };
 });
 
@@ -322,6 +340,11 @@ function openMarkdownTableSession(from, to, columns, rows) {
   tableGridMountEl.innerHTML = '';
 
   tableEditor = mountTableGrid(tableGridMountEl, columns, rows, (newColumns, newRows) => {
+    // Guards against a data-changed callback firing after "Done" already closed the
+    // session (e.g. a blur-triggered Tabulator edit landing just after
+    // markdownTableSession was set to null): without this check, the destructure
+    // below throws on a null session instead of silently no-oping.
+    if (!markdownTableSession) return;
     const text = serializeMarkdownTable(newRows, newColumns);
     const { from: sessionFrom, to: sessionTo } = markdownTableSession;
     view.dispatch({
