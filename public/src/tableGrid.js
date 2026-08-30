@@ -224,14 +224,16 @@ export function mountTableGrid(container, initialColumns, initialRows, onDataCha
   // element as Tabulator's own fires in registration order, so ours would
   // run its "clear + emit" step before Tabulator had even attached its own
   // listener, let alone processed the paste.
-  container.addEventListener('paste', () => {
+  // Named (not inline) so destroy() below can remove exactly these two listeners.
+  function onPasteCapture() {
     pasting = true;
-  }, true);
-
-  container.addEventListener('paste', () => {
+  }
+  function onPasteBubble() {
     pasting = false;
     emitChange();
-  });
+  }
+  container.addEventListener('paste', onPasteCapture, true);
+  container.addEventListener('paste', onPasteBubble);
 
   // Tabulator's setColumns/setData throw if called before the table has
   // finished its own async build (verified empirically: calling loadData
@@ -286,6 +288,17 @@ export function mountTableGrid(container, initialColumns, initialRows, onDataCha
     },
     getData() {
       return { columns: columns.slice(), rows: fromRowObjects(fields, grid.getData()) };
+    },
+    // Removes this instance's own paste listeners (registered on `container`, the
+    // persistent mount point passed in, not the `gridEl` that a caller might already
+    // be about to clear) and destroys the underlying Tabulator instance. Without
+    // this, repeatedly opening/closing markdown-table sessions (each call re-mounts
+    // a fresh grid into the same #table-grid-mount) left every previous instance and
+    // its listener pair alive indefinitely.
+    destroy() {
+      container.removeEventListener('paste', onPasteCapture, true);
+      container.removeEventListener('paste', onPasteBubble);
+      grid.destroy();
     },
   };
 }

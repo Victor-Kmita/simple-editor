@@ -379,6 +379,13 @@ function openMarkdownTableSession(from, to, columns, rows) {
                             // nothing about the table pane it did not open
   tableDoneBtn.style.display = '';
   tablePaneEl.style.display = 'block';
+  // destroy() before clearing the mount's contents: clearing first would detach the
+  // previous Tabulator instance's DOM out from under it, and grid.destroy() can throw
+  // when called against an already-detached root. Without this call at all, opening a
+  // session N times left N live Tabulator instances and N capture/bubble paste-listener
+  // pairs on tableGridMountEl -- currently non-corrupting (same-element-same-phase
+  // listener order happens to make the final write correct) but fragile.
+  if (tableEditor) tableEditor.destroy();
   tableGridMountEl.innerHTML = '';
 
   tableEditor = mountTableGrid(tableGridMountEl, columns, rows, syncMarkdownTableSession);
