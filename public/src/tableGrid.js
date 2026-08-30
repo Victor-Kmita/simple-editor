@@ -169,20 +169,37 @@ export function mountTableGrid(container, initialColumns, initialRows, onDataCha
     selectableRange: true,
     clipboardCopyRowRange: 'range',
     clipboardCopyConfig: { columnHeaders: false },
-    // SelectRange defaults to auto-selecting cell [0,0] on load (and after every
-    // data reload) so keyboard range-navigation works before any click. Verified
-    // empirically that with the frozen delete-button column occupying visible
-    // column index 0, that default range anchors range-paste (see
-    // clipboardPasteAction/clipboardPasteParser: 'range' below) on the delete
-    // column instead of a real data column -- pasting with nothing manually
-    // selected silently shifted every value one column to the right, dumping the
-    // first pasted column into the invisible delete-button field. Disabling it
-    // makes "nothing selected" a true no-op (Tabulator's paste parser returns
-    // false and the paste is dropped, firing "clipboardPasteError") instead of
-    // silently corrupting data; a real click before pasting (the only realistic
-    // usage) still creates its own proper range immediately via cell-mousedown,
-    // unaffected by this.
-    selectableRangeInitializeDefault: false,
+    // SelectRange auto-selects cell [0,0] on load (and after every data reload,
+    // selectableRangeInitializeDefault, default true) so keyboard range-navigation
+    // works before any click. Verified empirically that with the frozen
+    // delete-button column occupying visible column index 0, that default range
+    // anchored range-paste (clipboardPasteAction/clipboardPasteParser: 'range'
+    // above) on the delete column instead of a real data column: pasting with
+    // nothing manually selected silently shifted every value one column to the
+    // right, dumping the first pasted column into the invisible delete-button
+    // field.
+    //
+    // Tried disabling selectableRangeInitializeDefault outright first, but that
+    // leaves `activeRange` permanently `false` until a cell is clicked, and
+    // SelectRange's own selectedRows()/selectedColumns() (used by Ctrl/Cmd+C's
+    // export path, `clipboardCopyRowRange: 'range'` above) call
+    // `this.activeRange.getRows()`/`getColumns()` with no falsy guard --
+    // confirmed live that this throws an uncaught TypeError on Ctrl/Cmd+C with
+    // nothing ever clicked, a real regression in the exact copy path Task 10
+    // fixed. Tabulator already warns about this general situation (a frozen
+    // column that isn't the range header, in combination with selectRange) via
+    // its own console.warn in SelectRange.js -- the officially-supported fix is
+    // `selectableRangeRows`, which marks the first visible column as a
+    // dedicated "range row header": excluded from cell-range selection/paste
+    // math (createDefaultRange() picks visibleCells[1] instead of [0], and
+    // every range-bounds calculation in Range.js/SelectRange.js special-cases
+    // it), while leaving `activeRange` always truthy so Ctrl/Cmd+C's export
+    // path never sees a falsy activeRange. Verified live after switching: the
+    // one-time console warning is gone, the default range now anchors on the
+    // first real data column, Ctrl/Cmd+C with nothing clicked no longer throws,
+    // and the delete-button column's own cellClick (row delete) still works
+    // unaffected (a separate Tabulator hook, cell-mousedown, not cellClick).
+    selectableRangeRows: true,
   });
 
   let pasting = false;
