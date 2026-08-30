@@ -145,6 +145,28 @@ export function mountTableGrid(container, initialColumns, initialRows, onDataCha
     clipboard: true,
     clipboardPasteAction: 'insert',
     clipboardPasteParser: pasteParser,
+    // Default is 'focus', which enters edit mode on the very first click and
+    // never lets a cell sit in the plain "selected" state. Tabulator's
+    // Keybindings module no-ops the copy shortcut while an editor is active,
+    // and every way out of edit mode moves focus outside `.tabulator`
+    // entirely, which also blocks the shortcut (it requires focus inside the
+    // table) - so with 'focus', Ctrl/Cmd+C is unreachable in normal use.
+    // 'dblclick' leaves a single click in the plain selected state Tabulator
+    // copies from, matching the Excel/Sheets model this feature already
+    // assumes for paste.
+    editTriggerEvent: 'dblclick',
+    // Default clipboardCopyRowRange is 'active', which copies every visible
+    // row regardless of what's selected - verified empirically that with
+    // only editTriggerEvent changed, Ctrl/Cmd+C on a single selected cell
+    // copied the entire table. 'range' copies from the active cell/row
+    // range instead, which requires selectableRange (Tabulator's Excel-like
+    // click-to-select-a-cell, drag/shift-click-to-extend range selection).
+    // clipboardCopyConfig disables the column-header row Tabulator's export
+    // otherwise prepends even to a single-cell selection, so a one-cell copy
+    // yields just that cell's value, not "Header\nValue".
+    selectableRange: true,
+    clipboardCopyRowRange: 'range',
+    clipboardCopyConfig: { columnHeaders: false },
   });
 
   let pasting = false;
