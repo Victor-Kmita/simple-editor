@@ -113,6 +113,24 @@ function applyLayout() {
     editorPaneEl.style.flexBasis = '100%';
     return;
   }
+  // A markdown-table grid session pairs #table-pane with the editor as its own
+  // two-pane split, unrelated to the editor/preview split above: #table-pane
+  // is opened directly by openMarkdownTableSession(), which this branch never
+  // sees, so without this check the code below would apply whatever
+  // editor/preview split the *current mode* dictates -- including hiding the
+  // editor entirely in 'view' mode, or, in 'split' mode, leaving the persisted
+  // splitRatio (meant for editor-vs-preview) as the editor's width while
+  // #table-pane and the still-visible preview both compete for the rest.
+  // Forcing a fixed 50/50 editor/table-pane split here (and hiding both the
+  // preview and the divider, which is wired to splitRatio, not this session)
+  // keeps the two layouts from fighting over the same inline styles.
+  if (markdownTableSession) {
+    editorPaneEl.style.display = '';
+    previewEl.style.display = 'none';
+    dividerEl.style.display = 'none';
+    editorPaneEl.style.flexBasis = '50%';
+    return;
+  }
   const mode = currentMode();
   editorPaneEl.style.display = mode === 'view' ? 'none' : '';
   previewEl.style.display = mode === 'view' || mode === 'split' ? '' : 'none';
@@ -379,11 +397,16 @@ function openMarkdownTableSession(from, to, columns, rows, align) {
   // left untouched by the rest of the session's lifecycle.
   markdownTableSession = { from, to, align };
   editTableBtn.disabled = true;
-  modeBtn.disabled = true; // switching Plain/Markdown/Split/View mid-session would
-                            // fight applyLayout()'s markdown branch, which knows
-                            // nothing about the table pane it did not open
+  modeBtn.disabled = true; // switching Plain/Markdown/Split/View mid-session is
+                            // meaningless while applyLayout()'s markdown branch is
+                            // overridden by the fixed editor/table-pane split below
   tableDoneBtn.style.display = '';
   tablePaneEl.style.display = 'block';
+  // Replaces whatever editor/preview split the current mode last set (including
+  // a stale editor-vs-preview splitRatio, or the editor hidden entirely in 'view'
+  // mode) with the session's own fixed 50/50 editor/table-pane split -- see the
+  // `markdownTableSession` branch in applyLayout().
+  applyLayout();
   // destroy() before clearing the mount's contents: clearing first would detach the
   // previous Tabulator instance's DOM out from under it, and grid.destroy() can throw
   // when called against an already-detached root. Without this call at all, opening a
