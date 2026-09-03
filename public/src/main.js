@@ -1,5 +1,5 @@
 import { EditorView, keymap } from '@codemirror/view';
-import { EditorState, EditorSelection, Compartment, Transaction } from '@codemirror/state';
+import { EditorState, EditorSelection, Compartment } from '@codemirror/state';
 import { basicSetup } from 'codemirror';
 import { markdown } from '@codemirror/lang-markdown';
 import { Table } from '@lezer/markdown';
@@ -13,6 +13,7 @@ import { mountCardForm } from './cardForm.js';
 import { parseCsv, serializeCsv } from './tableFormats/csv.js';
 import { mountTableGrid } from './tableGrid.js';
 import { readTableAtCursor, serializeMarkdownTable } from './tableFormats/markdownTable.js';
+import { tableHoverPlugin } from './tableHoverPlugin.js';
 
 const md = new MarkdownIt({ html: false, linkify: true });
 
@@ -39,7 +40,12 @@ const tableSearchInput = document.getElementById('table-search');
 const tableAddRowBtn = document.getElementById('table-add-row-btn');
 const tableAddColBtn = document.getElementById('table-add-col-btn');
 const editTableBtn = document.getElementById('edit-table-btn');
-const tableDoneBtn = document.getElementById('table-done-btn');
+const tableModalEl = document.getElementById('table-modal');
+const tableModalGridMountEl = document.getElementById('table-modal-grid-mount');
+const tableModalSearchInput = document.getElementById('table-modal-search');
+const tableModalAddRowBtn = document.getElementById('table-modal-add-row-btn');
+const tableModalAddColBtn = document.getElementById('table-modal-add-col-btn');
+const tableModalDoneBtn = document.getElementById('table-modal-done-btn');
 
 const TABLE_ROW_LIMIT = 1000;
 
@@ -55,8 +61,6 @@ let tableEditor = null;
 let currentTableDelimiter = null;
 let tableTrailingNewline = false;
 let markdownTableSession = null; // { from, to } of the text range currently being grid-edited
-
-const TABLE_SESSION_SYNC = 'table-session-sync';
 
 const AUTOSAVE_DELAY = 2000;
 
@@ -111,24 +115,6 @@ function applyLayout() {
     previewEl.style.display = 'none';
     dividerEl.style.display = 'none';
     editorPaneEl.style.flexBasis = '100%';
-    return;
-  }
-  // A markdown-table grid session pairs #table-pane with the editor as its own
-  // two-pane split, unrelated to the editor/preview split above: #table-pane
-  // is opened directly by openMarkdownTableSession(), which this branch never
-  // sees, so without this check the code below would apply whatever
-  // editor/preview split the *current mode* dictates -- including hiding the
-  // editor entirely in 'view' mode, or, in 'split' mode, leaving the persisted
-  // splitRatio (meant for editor-vs-preview) as the editor's width while
-  // #table-pane and the still-visible preview both compete for the rest.
-  // Forcing a fixed 50/50 editor/table-pane split here (and hiding both the
-  // preview and the divider, which is wired to splitRatio, not this session)
-  // keeps the two layouts from fighting over the same inline styles.
-  if (markdownTableSession) {
-    editorPaneEl.style.display = '';
-    previewEl.style.display = 'none';
-    dividerEl.style.display = 'none';
-    editorPaneEl.style.flexBasis = '50%';
     return;
   }
   const mode = currentMode();
@@ -308,75 +294,15 @@ function pushTableToDoc(columns, rows) {
   view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } });
 }
 
-// Guards the raw-text range of an open inline markdown-table session against manual
-// edits. changeFilter alone can't tell "a manual edit to the guarded range" apart from
-// "the session's own replacement of that same range" (openMarkdownTableSession's
-// onDataChanged dispatches a change spanning exactly [from, to)), so the session's own
-// dispatch is tagged with the TABLE_SESSION_SYNC user-event annotation and this filter
-// lets any transaction carrying it through unconditionally. Verified live (Step 6):
-// without this bypass, clicking a grid cell during a session threw the change away and
-// the raw text never updated; with it, grid edits sync while hand-typing into the same
-// range is still blocked.
-//
-// Uses exact equality on the annotation value rather than Transaction.isUserEvent
-// (which does CM6's dotted-prefix matching, e.g. "table-session-sync.foo" would also
-// match "table-session-sync") -- not exploitable today since nothing else in this file
-// sets a more specific variant of this event, but exact equality removes the
-// possibility entirely for whoever adds one later.
-const tableSessionGuard = EditorState.changeFilter.of((tr) => {
-  if (tr.annotation(Transaction.userEvent) === TABLE_SESSION_SYNC) return true;
-  if (!markdownTableSession) return true;
-  const { from, to } = markdownTableSession;
-  let allowed = true;
-  tr.changes.iterChangedRanges((chFrom, chTo) => {
-    if (chFrom < to && chTo > from) allowed = false;
-  });
-  return allowed;
-});
-
-// Keeps markdownTableSession's [from, to) in sync with edits that land outside the
-// guarded range while a session is open. Editing text before the table (allowed by
-// tableSessionGuard, since it doesn't overlap [from, to)) shifts the table's real
-// position in the document, but leaves the session's recorded range stale; the next
-// grid edit's sync dispatch would then overwrite the wrong span, corrupting the
-// document. Verified live: without this listener, typing before the table and then
-// editing a grid cell spliced the new serialized table into the old (now-wrong) byte
-// offsets, producing a garbled document with duplicated/truncated table rows. Mapping
-// through update.changes on every doc change (including the sync dispatch itself)
-// fixes this.
-//
-// assoc must be +1 at `from` and -1 at `to` (NOT -1/+1) to match tableSessionGuard's
-// own boundary semantics: the guard treats an insertion exactly at `from` or exactly
-// at `to` as OUTSIDE the guarded range (`chFrom < to && chTo > from` is false at
-// either boundary), so the tracker must map those same boundary-exact insertions to
-// EXCLUDE them from the new range too, not absorb them. With -1/+1 (the initially
-// shipped, incorrect version) a manual edit typed exactly at the table's boundary --
-// which the guard correctly allows through, and which the UI actively invites since
-// readTableAtCursor treats pos === table.from/to as "inside" for enabling the button
-// -- got silently absorbed into the tracked range and then deleted by the next grid
-// sync. Verified live after the fix: inserting text immediately before the table,
-// then triggering a grid-driven sync, leaves the manually-typed boundary text intact.
-// This does not regress the sync dispatch's own full-range-replace case (verified
-// live): assoc is irrelevant there since the change's start/end land exactly on the
-// pre-change from/to with no ambiguous shared boundary content on either side.
-const tableSessionRangeTracker = EditorView.updateListener.of((update) => {
-  if (!markdownTableSession || !update.docChanged) return;
-  const { from, to } = markdownTableSession;
-  markdownTableSession = {
-    ...markdownTableSession, // preserves `align`, captured once at session-open time
-    from: update.changes.mapPos(from, 1),
-    to: update.changes.mapPos(to, -1),
-  };
-});
-
-// Serializes newColumns/newRows as GFM and syncs it into the open session's guarded
-// [from, to) range. Factored out of openMarkdownTableSession's onDataChanged callback
-// so the hoisted "Add column" handler below (which, unlike "Add row", can't rely on
-// Tabulator's own dataChanged event -- see its comment) can also reach it, instead of
-// always falling through to pushTableToDoc()'s CSV-file-only full-document replace.
+// Serializes newColumns/newRows as GFM and syncs it into the open session's
+// [from, to) range. Nothing else can edit the document while the dialog is
+// open (the background is inert), so this dispatch is the only thing that can
+// ever move `to` -- recomputed directly from the new text's length rather than
+// mapped through the transaction, since there is no tableSessionRangeTracker
+// anymore. `from` never moves for the life of a session.
 function syncMarkdownTableSession(newColumns, newRows) {
-  // Guards against a data-changed callback firing after "Done" already closed the
-  // session (e.g. a blur-triggered Tabulator edit landing just after
+  // Guards against a data-changed callback firing after "Done" already closed
+  // the session (e.g. a blur-triggered Tabulator edit landing just after
   // markdownTableSession was set to null): without this check, the destructure
   // below throws on a null session instead of silently no-oping.
   if (!markdownTableSession) return;
@@ -384,10 +310,8 @@ function syncMarkdownTableSession(newColumns, newRows) {
   const { from: sessionFrom, to: sessionTo } = markdownTableSession;
   view.dispatch({
     changes: { from: sessionFrom, to: sessionTo, insert: text },
-    annotations: Transaction.userEvent.of(TABLE_SESSION_SYNC),
   });
-  // markdownTableSession's new range is set by tableSessionRangeTracker's
-  // updateListener, which fires synchronously during the dispatch above.
+  markdownTableSession = { ...markdownTableSession, to: sessionFrom + text.length };
 }
 
 function openMarkdownTableSession(from, to, columns, rows, align) {
@@ -396,27 +320,14 @@ function openMarkdownTableSession(from, to, columns, rows, align) {
   // (a known limitation -- see markdownTable.js), so it's captured once here and
   // left untouched by the rest of the session's lifecycle.
   markdownTableSession = { from, to, align };
-  editTableBtn.disabled = true;
-  modeBtn.disabled = true; // switching Plain/Markdown/Split/View mid-session is
-                            // meaningless while applyLayout()'s markdown branch is
-                            // overridden by the fixed editor/table-pane split below
-  tableDoneBtn.style.display = '';
-  tablePaneEl.style.display = 'block';
-  // Replaces whatever editor/preview split the current mode last set (including
-  // a stale editor-vs-preview splitRatio, or the editor hidden entirely in 'view'
-  // mode) with the session's own fixed 50/50 editor/table-pane split -- see the
-  // `markdownTableSession` branch in applyLayout().
-  applyLayout();
-  // destroy() before clearing the mount's contents: clearing first would detach the
-  // previous Tabulator instance's DOM out from under it, and grid.destroy() can throw
-  // when called against an already-detached root. Without this call at all, opening a
-  // session N times left N live Tabulator instances and N capture/bubble paste-listener
-  // pairs on tableGridMountEl -- currently non-corrupting (same-element-same-phase
-  // listener order happens to make the final write correct) but fragile.
   if (tableEditor) tableEditor.destroy();
-  tableGridMountEl.innerHTML = '';
-
-  tableEditor = mountTableGrid(tableGridMountEl, columns, rows, syncMarkdownTableSession);
+  tableModalGridMountEl.innerHTML = '';
+  tableEditor = mountTableGrid(tableModalGridMountEl, columns, rows, syncMarkdownTableSession);
+  // showModal() makes the rest of the document -- editor, toolbar, everything --
+  // genuinely inert (unreachable by Tab, click, or keyboard shortcut), which is
+  // what makes deleting tableSessionGuard/tableSessionRangeTracker above safe:
+  // nothing else can touch the document while this dialog is open.
+  tableModalEl.showModal();
 }
 
 // Shared with the updateListener below: recomputes "Edit as grid"'s disabled state
@@ -433,10 +344,13 @@ function updateEditTableButtonState() {
   editTableBtn.disabled = !table;
 }
 
+function openTableSessionFor(table) {
+  openMarkdownTableSession(table.from, table.to, table.columns, table.rows, table.align);
+}
+
 editTableBtn.addEventListener('click', () => {
   const table = readTableAtCursor(view, view.state.selection.main.head);
-  if (!table) return;
-  openMarkdownTableSession(table.from, table.to, table.columns, table.rows, table.align);
+  if (table) openTableSessionFor(table);
 });
 
 // #table-toolbar (search, Add row, Add column) is shared by both grid modes:
@@ -490,43 +404,98 @@ tableAddColBtn.addEventListener('click', () => {
   }
 });
 
-// Closes an open markdown-table session's UI state without touching the document
-// text itself: callers decide separately whether/how the guarded range's content
-// changes (tableDoneBtn's click just leaves it as-is; reloadFromDrive calls this
-// BEFORE dispatching a full-document replace, so the replace isn't a manual edit
-// to a range tableSessionGuard still thinks is open and would otherwise drop).
+tableModalSearchInput.addEventListener('input', () => {
+  if (!tableEditor) return;
+  const query = tableModalSearchInput.value.trim().toLowerCase();
+  if (!query) {
+    tableEditor.grid.clearFilter();
+    return;
+  }
+  tableEditor.grid.setFilter(
+    (data) => Object.values(data).some((v) => String(v ?? '').toLowerCase().includes(query))
+  );
+});
+
+tableModalAddRowBtn.addEventListener('click', () => {
+  if (!tableEditor) return;
+  tableEditor.grid.addRow({});
+});
+
+tableModalAddColBtn.addEventListener('click', () => {
+  if (!tableEditor) return;
+  const title = window.prompt('New column name');
+  if (!title) return;
+  const { columns, rows } = tableEditor.getData();
+  const newColumns = [...columns, title];
+  const newRows = rows.map((r) => [...r, '']);
+  tableEditor.loadData(newColumns, newRows);
+  syncMarkdownTableSession(newColumns, newRows);
+});
+
+// Pure cleanup: destroys the session's grid and clears session state. Does NOT
+// call tableModalEl.close() itself -- it is the handler for the dialog's own
+// native "close" event (wired in Step 4), which fires whether the dialog
+// closed via Done, a backdrop click, or Escape. Idempotent by design (every
+// step below already no-ops on a null/already-cleared session or a
+// null/already-destroyed tableEditor), because Task 6's conflict-reload
+// handler must call this directly for synchronous ordering (see Step 4's
+// comment on why `.close()` alone is not synchronous) -- when the dialog's own
+// "close" event fires moments later for that same close() call, this function
+// runs again and does nothing the second time.
 function closeMarkdownTableSession() {
   markdownTableSession = null;
-  modeBtn.disabled = false;
-  tableDoneBtn.style.display = 'none';
-  tablePaneEl.style.display = 'none';
-  // Destroy the session's grid now rather than leaving it idle until the next
-  // openMarkdownTableSession() call: strengthens I4's invariant to "zero live
-  // Tabulator instances between sessions" instead of "at most one, idle." Also
-  // nulls tableEditor so the hoisted Add-row/Add-column/search handlers (I3),
-  // which only guard `if (!tableEditor) return`, can't reach a destroyed grid
-  // through a stale reference if a click ever raced in after Done (not
-  // currently reachable -- the pane is hidden and its buttons unclickable --
-  // but this is the same class of hazard hideTablePane()'s own comment
-  // documents for the sibling oversized-fallback path).
   if (tableEditor) {
     tableEditor.destroy();
     tableEditor = null;
   }
-  tableGridMountEl.innerHTML = '';
-  // Clears a stale filter query left in the search box from this session so it
-  // doesn't visually carry over (unfiltered) into the next grid mounted into
-  // #table-pane, whether that's another markdown session or a standalone
-  // CSV/TSV file.
-  tableSearchInput.value = '';
-  applyLayout();
+  tableModalGridMountEl.innerHTML = '';
+  tableModalSearchInput.value = '';
 }
 
-tableDoneBtn.addEventListener('click', () => {
+// `dialog.close()` is asynchronous per the HTML spec (it queues a task that
+// fires "close" later, it does not fire it inline) -- confirmed against the
+// spec's "close the dialog" steps ("Queue an element task ... to fire an event
+// named close"). That means this handler is NOT guaranteed to have already run
+// by the time code immediately after a `.close()` call executes (Task 6's
+// conflict-reload handler depends on this: it calls closeMarkdownTableSession()
+// directly for that reason, rather than relying on this event).
+tableModalEl.addEventListener('close', () => {
+  // Capture the table's current end position before clearing session state --
+  // closing returns focus to right after the table's (possibly just-edited)
+  // new end, per the design spec, not wherever the cursor happened to be
+  // before the session opened.
+  const cursorPos = markdownTableSession ? markdownTableSession.to : null;
   closeMarkdownTableSession();
   view.focus();
+  if (cursorPos != null) view.dispatch({ selection: { anchor: cursorPos } });
   updateEditTableButtonState();
 });
+
+tableModalDoneBtn.addEventListener('click', () => tableModalEl.close());
+
+// Native <dialog> has no built-in "click outside closes it" behavior. A click
+// whose target is the dialog element itself (not a descendant) means it landed
+// on the ::backdrop area or the dialog's own padding, not on any of its content.
+tableModalEl.addEventListener('click', (e) => {
+  if (e.target === tableModalEl) tableModalEl.close();
+});
+
+// Escape must be checked at capture phase: Tabulator's own input editor cancels
+// an in-progress cell edit synchronously inside its own (target-phase) keydown
+// listener before this event would otherwise bubble to the dialog. A capture
+// listener runs first, so it reliably observes "still editing" and can suppress
+// the dialog's native close-on-Escape for that keystroke, leaving Tabulator's
+// own handler to cancel just the cell edit.
+tableModalEl.addEventListener(
+  'keydown',
+  (e) => {
+    if (e.key !== 'Escape') return;
+    if (tableEditor && tableEditor.isEditing()) {
+      e.preventDefault();
+    }
+  },
+  { capture: true }
+);
 
 async function loadFile() {
   const res = await fetch(`/api/file/${encodeURIComponent(fileId)}`);
@@ -609,8 +578,7 @@ async function loadFile() {
     langExtensions.push(
       markdown({ codeLanguages: languages, extensions: [Table] }),
       liveMarkdownCompartment.of(savedMode === 'plain' ? markerDecorations : fullDecorations),
-      tableSessionGuard,
-      tableSessionRangeTracker
+      tableHoverPlugin(openTableSessionFor)
     );
   } else {
     const desc = LanguageDescription.matchFilename(languages, file.name);
