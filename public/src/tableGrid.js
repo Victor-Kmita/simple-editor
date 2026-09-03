@@ -202,6 +202,128 @@ export function mountTableGrid(container, initialColumns, initialRows, onDataCha
     selectableRangeRows: true,
   });
 
+  // Reads the currently active range fresh at call time rather than caching it
+  // from an event. Tabulator's own `rangeChanged` event is NOT a reliable proxy
+  // for "the active range right now": it fires only on a bounds change to an
+  // already-initialized Range, while the FIRST bounds-set on a freshly created
+  // Range (which happens on every plain click, since SelectRange starts a brand
+  // new Range each time) fires `rangeAdded` instead -- and Range.js also no-ops
+  // a bounds-set that doesn't actually change position, which can fire neither
+  // event. There is no public "get the active range" table function, so this
+  // reaches into the module directly the same way the SelectRange module itself
+  // does internally (`this.activeRange`).
+  function getActiveRangeComponent() {
+    const selectRange = grid.modules && grid.modules.selectRange;
+    return selectRange && selectRange.activeRange ? selectRange.activeRange.getComponent() : null;
+  }
+
+  // row is a DISPLAY position (matches range.getTopEdge()/getBottomEdge(), which
+  // are cell.row.position - 1 -- a display-order index) -- grid.getRows() with no
+  // argument returns rows in DATA order instead, which only coincides with
+  // display order when no filter or sort is active. Must pass 'display'
+  // explicitly or Tab/Enter/type-to-replace target the wrong row as soon as the
+  // modal's search filter (Step 5 in Task 3) or a header sort is in effect.
+  // col is a 0-indexed position in the same visible-column list selectableRangeRows
+  // already uses elsewhere in this file -- index 0 is always the frozen
+  // delete-button column (makeDeleteColumnDef), never a real data column.
+  function getCellAt(row, col) {
+    const rows = grid.getRows('display');
+    if (row < 0 || row >= rows.length) return null;
+    const cells = rows[row].getCells();
+    if (col < 0 || col >= cells.length) return null;
+    return cells[col];
+  }
+
+  function isEditingNow() {
+    return !!(grid.modules && grid.modules.edit && grid.modules.edit.currentCell);
+  }
+
+  function moveActiveRange(dir) {
+    const active = getActiveRangeComponent();
+    if (!active) return;
+    let row = active.getTopEdge();
+    let col = active.getLeftEdge();
+    if (dir === 'right') col += 1;
+    if (dir === 'left') col -= 1;
+    if (dir === 'down') row += 1;
+    if (dir === 'up') row -= 1;
+    const rowCount = grid.getRows('display').length;
+    const colCount = fields.length + 1; // +1 for the frozen delete-button column at index 0
+    row = Math.max(0, Math.min(row, rowCount - 1));
+    col = Math.max(1, Math.min(col, colCount - 1)); // never land on column 0 (delete button)
+    const target = getCellAt(row, col);
+    if (target) active.setBounds(target);
+  }
+
+  // Enter is the one key where a bubble-phase check of `e.target` on `container`
+  // cannot tell what happened: the built-in input editor's own listener (attached
+  // directly to the input, so it runs at the TARGET phase -- before this
+  // bubble-phase listener on the ancestor `container` sees the event at all) both
+  // commits the value AND detaches the input from the DOM synchronously as part
+  // of that commit (Tabulator's clearEditor() removes it before the event
+  // continues propagating). By the time a bubble-phase listener runs, `e.target`
+  // is a detached node and `e.target.closest('.tabulator-cell')` returns null --
+  // so this capture-phase listener records "an Enter just happened on a grid
+  // cell" WHILE the input is still attached and reliable to inspect, for the
+  // bubble-phase listener below to consume once Tabulator's own commit has run.
+  // It does not call preventDefault or act itself -- Tabulator's own listener
+  // must still run normally to actually commit the edit.
+  let pendingEnterDir = null;
+  function onGridKeydownCapture(e) {
+    if (e.key !== 'Enter') return;
+    const isGridInput = e.target.tagName === 'INPUT' && !!e.target.closest('.tabulator-cell');
+    if (isGridInput) pendingEnterDir = e.shiftKey ? 'up' : 'down';
+  }
+
+  // Single bubble-phase keydown listener on `container` (not per-input): every
+  // cell editor's input is a descendant of `container`, so this catches all of
+  // them via bubbling without needing to attach a fresh listener each time a
+  // cell starts editing.
+  function onGridKeydown(e) {
+    const isGridInput = e.target.tagName === 'INPUT' && !!e.target.closest('.tabulator-cell');
+
+    if (isGridInput && e.key === 'Tab') {
+      // The built-in input editor has no Tab handling of its own (case commented
+      // out in input.js) -- without preventDefault, the browser's native Tab would
+      // just shift DOM focus instead of committing and moving the grid selection.
+      // input.blur() commits via the editor's own existing blur->onChange path.
+      e.preventDefault();
+      e.target.blur();
+      moveActiveRange(e.shiftKey ? 'left' : 'right');
+      return;
+    }
+    if (e.key === 'Enter' && pendingEnterDir) {
+      const dir = pendingEnterDir;
+      pendingEnterDir = null;
+      moveActiveRange(dir);
+      return;
+    }
+    if (!isGridInput && !isEditingNow() && !e.ctrlKey && !e.metaKey && !e.altKey && e.key.length === 1) {
+      const active = getActiveRangeComponent();
+      if (!active) return;
+      // "Anchor" for typing purposes is approximated as the range's top-left cell
+      // (not necessarily the true drag-anchor for a range dragged up/left) -- typing
+      // over a multi-cell range editing only one cell is already the spec'd behavior
+      // (no bulk-fill), and top-left is indistinguishable from the true anchor for
+      // the common single-cell-click case this app's UI mostly produces.
+      const target = getCellAt(active.getTopEdge(), active.getLeftEdge());
+      // moveActiveRange already clamps col to >= 1, but the active range can in
+      // principle still be sitting on the delete-button column in some state this
+      // clamp never touched (e.g. before any click) -- cell.edit() throws on a
+      // column with no editor, and the delete column has none, so guard it too.
+      if (!target || target.getColumn().getField() === DELETE_FIELD) return;
+      e.preventDefault();
+      target.edit(true);
+      const input = target.getElement().querySelector('input');
+      if (input) {
+        input.value = e.key;
+        input.setSelectionRange(1, 1);
+      }
+    }
+  }
+  container.addEventListener('keydown', onGridKeydownCapture, true);
+  container.addEventListener('keydown', onGridKeydown);
+
   let pasting = false;
 
   function emitChange() {
@@ -297,6 +419,7 @@ export function mountTableGrid(container, initialColumns, initialRows, onDataCha
     getData() {
       return { columns: columns.slice(), rows: fromRowObjects(fields, grid.getData()) };
     },
+    isEditing: isEditingNow,
     // Removes this instance's own paste listeners (registered on `container`, the
     // persistent mount point passed in, not the `gridEl` that a caller might already
     // be about to clear) and destroys the underlying Tabulator instance. Without
@@ -306,6 +429,8 @@ export function mountTableGrid(container, initialColumns, initialRows, onDataCha
     destroy() {
       container.removeEventListener('paste', onPasteCapture, true);
       container.removeEventListener('paste', onPasteBubble);
+      container.removeEventListener('keydown', onGridKeydownCapture, true);
+      container.removeEventListener('keydown', onGridKeydown);
       grid.destroy();
     },
   };
