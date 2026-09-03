@@ -46,6 +46,9 @@ const tableModalSearchInput = document.getElementById('table-modal-search');
 const tableModalAddRowBtn = document.getElementById('table-modal-add-row-btn');
 const tableModalAddColBtn = document.getElementById('table-modal-add-col-btn');
 const tableModalDoneBtn = document.getElementById('table-modal-done-btn');
+const conflictDialogEl = document.getElementById('conflict-dialog');
+const conflictReloadBtn = document.getElementById('conflict-reload-btn');
+const conflictForceSaveBtn = document.getElementById('conflict-force-save-btn');
 
 const TABLE_ROW_LIMIT = 1000;
 
@@ -61,6 +64,11 @@ let tableEditor = null;
 let currentTableDelimiter = null;
 let tableTrailingNewline = false;
 let markdownTableSession = null; // { from, to } of the text range currently being grid-edited
+let lastKnownModifiedTime = null;
+let saveInFlight = false;
+let saveQueued = false;
+let queuedForce = false;
+let conflictPaused = false; // true while the conflict dialog is open or pending resolution
 
 const AUTOSAVE_DELAY = 2000;
 
@@ -220,6 +228,7 @@ async function renameCurrentFile() {
   }
   const data = await res.json();
   currentFileName = data.name;
+  lastKnownModifiedTime = data.modifiedTime;
   filenameEl.value = data.name;
   syncFilenameSize();
 }
@@ -560,6 +569,7 @@ async function loadFile() {
   folderBtn.title = folderLabel;
   folderBtn.setAttribute('aria-label', folderLabel);
   originalContent = file.content;
+  lastKnownModifiedTime = file.modifiedTime;
   if (fileKind === 'markdown') renderPreview(originalContent);
 
   const updateListener = EditorView.updateListener.of((update) => {
@@ -568,7 +578,7 @@ async function loadFile() {
       if (fileKind === 'markdown') renderPreview(text);
       setDirty(text !== originalContent);
       clearTimeout(autosaveTimer);
-      if (text !== originalContent) autosaveTimer = setTimeout(save, AUTOSAVE_DELAY);
+      if (text !== originalContent && !conflictPaused) autosaveTimer = setTimeout(save, AUTOSAVE_DELAY);
     }
     updateEditTableButtonState();
   });
@@ -636,21 +646,79 @@ async function loadFile() {
 }
 
 async function save() {
-  if (!view) return;
+  if (!view || conflictPaused) return;
   clearTimeout(autosaveTimer);
+  await runSave(false);
+}
+
+// Single-flight queue shared by save() and forceSave() -- see the note above
+// this step for why they cannot have independent guards. At most one PUT is
+// ever in flight; a call that arrives while one is already running only sets
+// a flag, consumed once by the in-flight call's `finally` block (any further
+// calls that arrive during THAT window just re-set the same flag, so many
+// rapid calls still coalesce into a single follow-up, not one per call).
+async function runSave(force) {
+  if (saveInFlight) {
+    saveQueued = true;
+    queuedForce = queuedForce || force;
+    return;
+  }
+  saveInFlight = true;
+  try {
+    await performSave(force);
+  } finally {
+    saveInFlight = false;
+    if (saveQueued) {
+      const nextForce = queuedForce;
+      saveQueued = false;
+      queuedForce = false;
+      runSave(nextForce);
+    }
+  }
+}
+
+async function performSave(force) {
+  // Guards against a normal save that was queued (via runSave's single-flight
+  // drain) behind an in-flight PUT that itself came back 409: without this,
+  // the drain in runSave's `finally` fires unconditionally once the in-flight
+  // call finishes, so a queued non-force save would fire a second PUT right
+  // after the first one just set conflictPaused = true and opened the dialog,
+  // contradicting "no further PUT until the dialog is resolved". Force-save is
+  // exempt because conflictForceSaveBtn's handler clears conflictPaused before
+  // calling forceSave(), so a genuine force-save is never blocked by this.
+  if (!force && conflictPaused) return;
   const content = view.state.doc.toString();
-  if (content === originalContent) {
+  if (!force && content === originalContent) {
     setDirty(false);
     return;
   }
   saveBtn.disabled = true;
   statusEl.textContent = 'Saving...';
 
+  const body = force
+    ? { content, force: true }
+    : { content, expectedModifiedTime: lastKnownModifiedTime };
   const res = await fetch(`/api/file/${encodeURIComponent(fileId)}`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ content }),
+    body: JSON.stringify(body),
   });
+
+  if (!force && res.status === 409) {
+    // Deliberately does NOT adopt `modifiedTime` from the 409 body as the new
+    // `lastKnownModifiedTime` -- the spec doesn't ask for it, and doing so
+    // would make the next normal save silently overwrite the other writer's
+    // change if `conflictPaused` were ever cleared without going through an
+    // actual reload (the only two ways out are Reload, which re-establishes
+    // `lastKnownModifiedTime` from a fresh GET, and force-save, which sends
+    // `force: true` unconditionally and doesn't depend on this value at all).
+    conflictPaused = true;
+    clearTimeout(autosaveTimer);
+    saveBtn.disabled = false;
+    statusEl.textContent = 'Conflict';
+    openConflictDialog();
+    return;
+  }
 
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
@@ -659,10 +727,63 @@ async function save() {
     return;
   }
 
+  const data = await res.json();
+  lastKnownModifiedTime = data.modifiedTime;
   originalContent = content;
   const current = view.state.doc.toString();
   setDirty(current !== originalContent);
-  if (current !== originalContent) autosaveTimer = setTimeout(save, AUTOSAVE_DELAY);
+  if (current !== originalContent && !conflictPaused) autosaveTimer = setTimeout(save, AUTOSAVE_DELAY);
+}
+
+function openConflictDialog() {
+  if (conflictDialogEl.open) return;
+  conflictDialogEl.showModal();
+}
+
+// Native <dialog> fires a cancelable "cancel" event on Escape before "close".
+// Without suppressing it, Escape would dismiss this dialog while leaving
+// conflictPaused stuck true forever (save() returns immediately at its first
+// line for the rest of the session, with no further sign to the user) --
+// this dialog is deliberately not dismissible except via its own two buttons.
+conflictDialogEl.addEventListener('cancel', (e) => e.preventDefault());
+
+conflictReloadBtn.addEventListener('click', async () => {
+  // Error-handling rule from the design spec: close any open table session
+  // before the reload proceeds, so a session isn't left pointing at a text
+  // range the incoming full-document replace may not even contain anymore.
+  // Calls closeMarkdownTableSession() directly (not just tableModalEl.close())
+  // because dialog.close() is asynchronous -- see the comment on the table
+  // modal's own "close" listener -- and this ordering must happen before
+  // reloadFromDrive() proceeds, not at some later point after this handler
+  // has already moved on.
+  if (tableModalEl.open) {
+    closeMarkdownTableSession();
+    tableModalEl.close(); // closes the visible dialog; its own later "close"
+                           // event re-runs closeMarkdownTableSession(), which
+                           // is idempotent
+  }
+  // Spec's error-handling rule: if the reload itself fails, the conflict
+  // dialog stays up rather than silently closing, so the user isn't left
+  // thinking the conflict was resolved when it wasn't. Only close the dialog
+  // (conflictPaused is cleared inside reloadFromDrive() itself, on success)
+  // once the reload has actually succeeded.
+  const ok = await reloadFromDrive();
+  if (ok) {
+    conflictDialogEl.close();
+  } else {
+    statusEl.textContent = 'Reload failed, try again';
+  }
+});
+
+conflictForceSaveBtn.addEventListener('click', async () => {
+  conflictDialogEl.close();
+  conflictPaused = false;
+  await forceSave();
+});
+
+async function forceSave() {
+  if (!view) return;
+  await runSave(true);
 }
 
 function applyFormat(mark) {
@@ -836,10 +957,17 @@ async function reloadFromDrive() {
   // bypassing the filter for this one dispatch) is correct because the restored
   // revision may not even contain the table the session was editing.
   if (markdownTableSession) closeMarkdownTableSession();
-  const res = await fetch(`/api/file/${encodeURIComponent(fileId)}`);
-  if (!res.ok) return;
+  let res;
+  try {
+    res = await fetch(`/api/file/${encodeURIComponent(fileId)}`);
+  } catch {
+    return false;
+  }
+  if (!res.ok) return false;
   const file = await res.json();
   originalContent = file.content;
+  lastKnownModifiedTime = file.modifiedTime;
+  conflictPaused = false;
   view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: file.content } });
   if (fileKind === 'markdown') renderPreview(file.content);
 
@@ -880,6 +1008,7 @@ async function reloadFromDrive() {
   }
 
   setDirty(false);
+  return true;
 }
 
 const AVATAR_COLORS = ['#1a73e8', '#d93025', '#f9ab00', '#34a853', '#a142f4'];
