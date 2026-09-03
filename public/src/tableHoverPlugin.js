@@ -46,6 +46,7 @@ export function tableHoverPlugin(onOpenTable) {
         this.parent.appendChild(this.button);
 
         this.onMouseMove = (event) => {
+          if (event.target === this.button) return;
           const pos = view.posAtCoords({ x: event.clientX, y: event.clientY });
           if (pos == null) return this.hide();
           const table = readTableAtCursor(view, pos);
@@ -55,7 +56,7 @@ export function tableHoverPlugin(onOpenTable) {
           if (!coords) return this.hide();
           const parentRect = this.parent.getBoundingClientRect();
           this.button.style.left = `${coords.left - parentRect.left}px`;
-          this.button.style.top = `${coords.top - parentRect.top - BUTTON_OFFSET}px`;
+          this.button.style.top = `${Math.max(0, coords.top - parentRect.top - BUTTON_OFFSET)}px`;
           this.button.classList.remove('hidden');
         };
         this.onMouseLeave = () => this.hide();
