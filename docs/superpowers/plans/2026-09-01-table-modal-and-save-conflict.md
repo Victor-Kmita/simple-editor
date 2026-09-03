@@ -79,9 +79,14 @@ dialog#table-modal::backdrop, dialog#conflict-dialog::backdrop {
 }
 dialog#table-modal {
   width: min(1100px, 90vw); max-width: 90vw; height: min(720px, 85vh);
-  display: flex; flex-direction: column; padding: 16px 24px 24px;
+  flex-direction: column; padding: 16px 24px 24px;
 }
-dialog#table-modal[open] { display: flex; } /* [open] wins over the default UA `display: none` */
+/* `display: flex` MUST live only in the [open] rule. An author rule of
+   `display: flex` on the bare `dialog#table-modal` selector (no [open]) would
+   override the UA stylesheet's `dialog:not([open]) { display: none }` and
+   render the closed dialog in-flow instead of hidden -- verified against the
+   CSS cascade (an author rule always beats a UA rule of equal specificity). */
+dialog#table-modal[open] { display: flex; }
 #table-modal-toolbar {
   display: flex; align-items: center; gap: 8px; margin-bottom: 16px;
 }
@@ -100,9 +105,14 @@ dialog#conflict-dialog[open] { display: block; }
 .table-hover-btn {
   position: absolute; z-index: 10; border: none; border-radius: 4px;
   background: var(--accent); color: #fff; font: inherit; font-size: 0.8125rem;
-  padding: 4px 10px; cursor: pointer; box-shadow: 0 1px 3px rgba(60, 64, 67, 0.3);
+  line-height: 16px; padding: 4px 10px; cursor: pointer;
+  box-shadow: 0 1px 3px rgba(60, 64, 67, 0.3);
 }
 .table-hover-btn.hidden { display: none; }
+/* Fixed rendered height (line-height 16px + 4px top/bottom padding = 24px) so
+   Task 2's positioning code can use a constant vertical offset instead of
+   reading `offsetHeight`, which would read 0 while the button still has
+   `display: none` on its very first show. */
 ```
 
 `dialog#table-modal .tabulator` and its descendant rules must mirror the existing `#table-pane .tabulator*` block (`style.css:410` onward) exactly, since the same Tabulator grid mounts into both — copy that whole block, replacing the `#table-pane` prefix with `#table-modal-grid-mount` on each selector (do not delete the original `#table-pane` versions, standalone CSV/TSV still uses them).
@@ -148,12 +158,29 @@ import { readTableAtCursor } from './tableFormats/markdownTable.js';
 // Positioned via view.coordsAtPos (viewport coordinates) offset by the editor
 // pane's own bounding rect, since the button is appended to view.dom.parentElement
 // (#editor-pane, which main.js gives `position: relative`), not to the document body.
+//
+// BUTTON_OFFSET must match .table-hover-btn's fixed CSS height (24px) plus a 4px
+// gap above the table's first line -- a constant, not `button.offsetHeight`,
+// because the button still has `display: none` (offsetHeight === 0) the very
+// first time it needs to be positioned and shown.
+const BUTTON_OFFSET = 28;
+
 export function tableHoverPlugin(onOpenTable) {
   return ViewPlugin.fromClass(
     class {
       constructor(view) {
         this.view = view;
         this.currentTable = null;
+        // Listeners go on `parent` (#editor-pane), NOT view.dom: the button is
+        // a child of `parent` but a sibling of view.dom, so moving the mouse
+        // from the editor onto the button would fire `mouseleave` on view.dom
+        // (hiding the button out from under the pointer, then immediately
+        // re-showing it on the next mousemove) if these were bound to view.dom
+        // itself. Binding to the shared ancestor avoids that flicker entirely
+        // -- CodeMirror's posAtCoords still resolves correctly for coordinates
+        // that are visually under the button, since it computes from line
+        // geometry, not from whatever DOM element currently paints on top.
+        this.parent = view.dom.parentElement;
 
         this.button = document.createElement('button');
         this.button.type = 'button';
@@ -167,7 +194,7 @@ export function tableHoverPlugin(onOpenTable) {
           e.preventDefault();
           if (this.currentTable) onOpenTable(this.currentTable);
         });
-        view.dom.parentElement.appendChild(this.button);
+        this.parent.appendChild(this.button);
 
         this.onMouseMove = (event) => {
           const pos = view.posAtCoords({ x: event.clientX, y: event.clientY });
@@ -177,22 +204,22 @@ export function tableHoverPlugin(onOpenTable) {
           this.currentTable = table;
           const coords = view.coordsAtPos(table.from);
           if (!coords) return this.hide();
-          const parentRect = view.dom.parentElement.getBoundingClientRect();
+          const parentRect = this.parent.getBoundingClientRect();
           this.button.style.left = `${coords.left - parentRect.left}px`;
-          this.button.style.top = `${coords.top - parentRect.top - this.button.offsetHeight - 4}px`;
+          this.button.style.top = `${coords.top - parentRect.top - BUTTON_OFFSET}px`;
           this.button.classList.remove('hidden');
         };
         this.onMouseLeave = () => this.hide();
-        view.dom.addEventListener('mousemove', this.onMouseMove);
-        view.dom.addEventListener('mouseleave', this.onMouseLeave);
+        this.parent.addEventListener('mousemove', this.onMouseMove);
+        this.parent.addEventListener('mouseleave', this.onMouseLeave);
       }
       hide() {
         this.currentTable = null;
         this.button.classList.add('hidden');
       }
       destroy() {
-        this.view.dom.removeEventListener('mousemove', this.onMouseMove);
-        this.view.dom.removeEventListener('mouseleave', this.onMouseLeave);
+        this.parent.removeEventListener('mousemove', this.onMouseMove);
+        this.parent.removeEventListener('mouseleave', this.onMouseLeave);
         this.button.remove();
       }
     }
@@ -206,8 +233,9 @@ Follow the project's throwaway-harness pattern (see `docs/superpowers/plans/2026
 
 Verify via Playwright:
 - Moving the mouse over the table's rendered lines shows the button positioned just above the table's first line.
-- Moving the mouse away from the table (to plain text, or outside the editor) hides it.
-- Clicking the button logs the table's `{ from, to, columns, rows, align }` (confirms `readTableAtCursor` resolved correctly from `posAtCoords`).
+- Moving the mouse from the table directly onto the button itself does NOT hide it (this is the flicker bug the parent-vs-view.dom listener placement fixes — confirm the button stays visible and stable while the mouse crosses onto it).
+- Moving the mouse away from the table (to plain text, or outside the editor pane entirely) hides it.
+- Clicking the button logs the table's `{ from, to, columns, rows, align }` (confirms `readTableAtCursor` resolved correctly from `posAtCoords`, and that the click actually lands on the button rather than missing it).
 
 Delete the harness before committing.
 
@@ -240,11 +268,43 @@ Delete from `main.js`:
 - The entire `tableSessionRangeTracker` block (lines 337-370, including its leading comment).
 - `tableSessionGuard, tableSessionRangeTracker` from the `langExtensions.push(...)` call inside `loadFile()` (line 612-613).
 - The `markdownTableSession` branch inside `applyLayout()` (lines 116-133, the whole `if (markdownTableSession) { ... }` block and its leading comment) — the dialog is a top-layer overlay, not part of the `#panes` layout `applyLayout()` manages.
-- The `annotations: Transaction.userEvent.of(TABLE_SESSION_SYNC)` line inside `syncMarkdownTableSession` (part of its `view.dispatch({...})` call) — no annotation is needed once nothing filters on it. The trailing comment `// markdownTableSession's new range is set by tableSessionRangeTracker's updateListener...` is now false; delete it too (nothing re-maps the range anymore — see Step 3).
+- The `annotations: Transaction.userEvent.of(TABLE_SESSION_SYNC)` line inside `syncMarkdownTableSession` (part of its `view.dispatch({...})` call) — no annotation is needed once nothing filters on it.
+- The `Transaction` import (`main.js:2`, `import { EditorView, keymap } from '@codemirror/view'; import { EditorState, EditorSelection, Compartment, Transaction } from '@codemirror/state';` — remove just the `Transaction` name from that second import) — it becomes unused once the annotation above is gone; check for any other use before removing (there is none — it was only ever used by the deleted guard and this annotation).
+- `#table-done-btn` from `editor.html` (`editor.html:152`, `<button id="table-done-btn" class="filled-btn" style="display: none;">Done</button>`) and the `tableDoneBtn` reference from `main.js` (`main.js:42`) — this button only ever served the old split-view markdown session (standalone CSV/TSV has no "Done" concept, `#table-pane` is always just shown or hidden as a whole), so once the markdown session stops using `#table-pane`, it is permanently dead. The new dialog gets its own `#table-modal-done-btn` instead (Step 2 below).
+
+- [ ] **Step 1b: Rewrite `syncMarkdownTableSession` to update `to` itself**
+
+`tableSessionRangeTracker` (just deleted) was the only thing keeping `markdownTableSession.to` correct after each grid edit, by re-mapping it through every document change. Once it's gone, nothing else updates `to` — and it must still change on every edit, because `serializeMarkdownTable`'s output length changes with the data (a row added, a cell's text growing or shrinking). Without this, the *second* grid edit in a session would splice its replacement into the *first* edit's old, now-wrong `[from, to)` span, corrupting the document (duplicated or truncated rows) — this is the exact failure the original tracker's comment (`main.js:337-346`, already deleted above) documents from before the tracker existed.
+
+Since nothing else can touch the document while the dialog is open (`from` can never move either — see the comment already in the spec's data-flow section), the fix is simple: recompute `to` directly from the dispatch's own known replacement length, no mapping needed.
+
+Replace `syncMarkdownTableSession` (`main.js:372-391`, including its leading comment) with:
+
+```js
+// Serializes newColumns/newRows as GFM and syncs it into the open session's
+// [from, to) range. Nothing else can edit the document while the dialog is
+// open (the background is inert), so this dispatch is the only thing that can
+// ever move `to` -- recomputed directly from the new text's length rather than
+// mapped through the transaction, since there is no tableSessionRangeTracker
+// anymore. `from` never moves for the life of a session.
+function syncMarkdownTableSession(newColumns, newRows) {
+  // Guards against a data-changed callback firing after "Done" already closed
+  // the session (e.g. a blur-triggered Tabulator edit landing just after
+  // markdownTableSession was set to null): without this check, the destructure
+  // below throws on a null session instead of silently no-oping.
+  if (!markdownTableSession) return;
+  const text = serializeMarkdownTable(newRows, newColumns, markdownTableSession.align);
+  const { from: sessionFrom, to: sessionTo } = markdownTableSession;
+  view.dispatch({
+    changes: { from: sessionFrom, to: sessionTo, insert: text },
+  });
+  markdownTableSession = { ...markdownTableSession, to: sessionFrom + text.length };
+}
+```
 
 - [ ] **Step 2: Add DOM references**
 
-Near the existing `tableDoneBtn` reference (`main.js:42`), add:
+Where the now-removed `tableDoneBtn` reference used to be (`main.js:42`), add:
 
 ```js
 const tableModalEl = document.getElementById('table-modal');
@@ -282,9 +342,14 @@ Replace `closeMarkdownTableSession` (`main.js:498-523`) with:
 ```js
 // Pure cleanup: destroys the session's grid and clears session state. Does NOT
 // call tableModalEl.close() itself -- it is the handler for the dialog's own
-// native "close" event (wired below), which fires uniformly whether the dialog
-// closed via Done, a backdrop click, or Escape, so cleanup only needs to live
-// in one place.
+// native "close" event (wired in Step 4), which fires whether the dialog
+// closed via Done, a backdrop click, or Escape. Idempotent by design (every
+// step below already no-ops on a null/already-cleared session or a
+// null/already-destroyed tableEditor), because Task 6's conflict-reload
+// handler must call this directly for synchronous ordering (see Step 4's
+// comment on why `.close()` alone is not synchronous) -- when the dialog's own
+// "close" event fires moments later for that same close() call, this function
+// runs again and does nothing the second time.
 function closeMarkdownTableSession() {
   markdownTableSession = null;
   if (tableEditor) {
@@ -301,9 +366,22 @@ function closeMarkdownTableSession() {
 Replace the existing `tableDoneBtn.addEventListener('click', ...)` block (`main.js:525-529`) with:
 
 ```js
+// `dialog.close()` is asynchronous per the HTML spec (it queues a task that
+// fires "close" later, it does not fire it inline) -- confirmed against the
+// spec's "close the dialog" steps ("Queue an element task ... to fire an event
+// named close"). That means this handler is NOT guaranteed to have already run
+// by the time code immediately after a `.close()` call executes (Task 6's
+// conflict-reload handler depends on this: it calls closeMarkdownTableSession()
+// directly for that reason, rather than relying on this event).
 tableModalEl.addEventListener('close', () => {
+  // Capture the table's current end position before clearing session state --
+  // closing returns focus to right after the table's (possibly just-edited)
+  // new end, per the design spec, not wherever the cursor happened to be
+  // before the session opened.
+  const cursorPos = markdownTableSession ? markdownTableSession.to : null;
   closeMarkdownTableSession();
   view.focus();
+  if (cursorPos != null) view.dispatch({ selection: { anchor: cursorPos } });
   updateEditTableButtonState();
 });
 
