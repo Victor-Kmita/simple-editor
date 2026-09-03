@@ -51,7 +51,7 @@ export async function renameFile(oauth2Client, fileId, name) {
   const { data } = await drive.files.update({
     fileId,
     requestBody: { name },
-    fields: 'id, name',
+    fields: 'id, name, modifiedTime',
     supportsAllDrives: true,
   });
   return data;
@@ -134,7 +134,7 @@ export async function updatePermissionRole(oauth2Client, fileId, permissionId, r
 // piece of the update Drive actually uses to interpret the uploaded bytes.
 export async function updateFileContent(oauth2Client, fileId, content, mimeType) {
   const drive = google.drive({ version: 'v3', auth: oauth2Client });
-  await drive.files.update({
+  const { data } = await drive.files.update({
     fileId,
     media: {
       mimeType: mimeType || 'text/plain',
@@ -143,4 +143,5 @@ export async function updateFileContent(oauth2Client, fileId, content, mimeType)
     fields: 'id, modifiedTime',
     supportsAllDrives: true,
   });
+  return data;
 }

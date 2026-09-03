@@ -158,15 +158,18 @@ app.get('/api/file/:id', requireAuth, async (req, res) => {
 });
 
 app.put('/api/file/:id', requireAuth, async (req, res) => {
-  const { content } = req.body;
+  const { content, expectedModifiedTime, force } = req.body;
   if (typeof content !== 'string') return res.status(400).json({ error: 'content must be a string' });
 
   try {
     const oauth2Client = await getAuthorizedClient(req.session.userId);
     const meta = await getFileMeta(oauth2Client, req.params.id);
     await assertEditableFile(meta);
-    await updateFileContent(oauth2Client, req.params.id, content, meta.mimeType);
-    res.json({ ok: true });
+    if (!force && typeof expectedModifiedTime === 'string' && meta.modifiedTime !== expectedModifiedTime) {
+      return res.status(409).json({ error: 'conflict', modifiedTime: meta.modifiedTime });
+    }
+    const updated = await updateFileContent(oauth2Client, req.params.id, content, meta.mimeType);
+    res.json({ ok: true, modifiedTime: updated.modifiedTime });
   } catch (err) {
     console.error('failed to save file', err);
     res.status(400).json({ error: err.message });
@@ -180,7 +183,7 @@ app.patch('/api/file/:id/name', requireAuth, async (req, res) => {
   try {
     const oauth2Client = await getAuthorizedClient(req.session.userId);
     const updated = await renameFile(oauth2Client, req.params.id, name);
-    res.json({ name: updated.name });
+    res.json({ name: updated.name, modifiedTime: updated.modifiedTime });
   } catch (err) {
     console.error('failed to rename file', err);
     res.status(err.code === 404 ? 404 : 400).json({ error: err.message });
