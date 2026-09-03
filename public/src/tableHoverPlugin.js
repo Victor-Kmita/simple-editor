@@ -20,6 +20,7 @@ export function tableHoverPlugin(onOpenTable) {
       constructor(view) {
         this.view = view;
         this.currentTable = null;
+        this.hideTimer = null;
         // Listeners go on `parent` (#editor-pane), NOT view.dom: the button is
         // a child of `parent` but a sibling of view.dom, so moving the mouse
         // from the editor onto the button would fire `mouseleave` on view.dom
@@ -46,11 +47,15 @@ export function tableHoverPlugin(onOpenTable) {
         this.parent.appendChild(this.button);
 
         this.onMouseMove = (event) => {
-          if (event.target === this.button) return;
+          if (event.target === this.button) {
+            clearTimeout(this.hideTimer);
+            return;
+          }
           const pos = view.posAtCoords({ x: event.clientX, y: event.clientY });
-          if (pos == null) return this.hide();
+          if (pos == null) return this.scheduleHide();
           const table = readTableAtCursor(view, pos);
-          if (!table) return this.hide();
+          if (!table) return this.scheduleHide();
+          clearTimeout(this.hideTimer);
           this.currentTable = table;
           const coords = view.coordsAtPos(table.from);
           if (!coords) return this.hide();
@@ -59,7 +64,10 @@ export function tableHoverPlugin(onOpenTable) {
           this.button.style.top = `${Math.max(0, coords.top - parentRect.top - BUTTON_OFFSET)}px`;
           this.button.classList.remove('hidden');
         };
-        this.onMouseLeave = () => this.hide();
+        this.onMouseLeave = () => {
+          clearTimeout(this.hideTimer);
+          this.hide();
+        };
         this.parent.addEventListener('mousemove', this.onMouseMove);
         this.parent.addEventListener('mouseleave', this.onMouseLeave);
       }
@@ -67,7 +75,12 @@ export function tableHoverPlugin(onOpenTable) {
         this.currentTable = null;
         this.button.classList.add('hidden');
       }
+      scheduleHide() {
+        clearTimeout(this.hideTimer);
+        this.hideTimer = setTimeout(() => this.hide(), 150);
+      }
       destroy() {
+        clearTimeout(this.hideTimer);
         this.parent.removeEventListener('mousemove', this.onMouseMove);
         this.parent.removeEventListener('mouseleave', this.onMouseLeave);
         this.button.remove();
