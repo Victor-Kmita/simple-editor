@@ -108,7 +108,7 @@ body {
   display: flex; flex: 1; min-height: 0;
 }
 #editor-pane, #preview-pane { overflow: auto; }
-#editor-pane { flex: 0 0 50%; min-width: 0; }
+#editor-pane { position: relative; flex: 0 0 50%; min-width: 0; }
 #preview-pane { flex: 1 1 0; min-width: 0; padding: 16px 24px; }
 #divider {
   flex: 0 0 3px; cursor: col-resize; background: transparent;
@@ -276,6 +276,50 @@ body.dragging { user-select: none; cursor: col-resize; }
 .revision-restore { margin-top: 4px; height: 28px; padding: 0 10px; font-size: 0.8125rem; }
 #revision-preview { flex: 1; overflow: auto; min-width: 0; }
 .modal-empty { color: var(--text-3); padding: 8px; font-size: 0.875rem; }
+dialog#table-modal, dialog#conflict-dialog {
+  border: none; border-radius: 8px; padding: 0;
+  background: var(--surface); color: var(--text-1);
+  box-shadow: 0 4px 8px rgba(60, 64, 67, 0.3), 0 1px 3px rgba(60, 64, 67, 0.15);
+}
+dialog#table-modal::backdrop, dialog#conflict-dialog::backdrop {
+  background: rgba(32, 33, 36, 0.5);
+}
+dialog#table-modal {
+  width: min(1100px, 90vw); max-width: 90vw; height: min(720px, 85vh);
+  flex-direction: column; padding: 16px 24px 24px;
+}
+/* `display: flex` MUST live only in the [open] rule. An author rule of
+   `display: flex` on the bare `dialog#table-modal` selector (no [open]) would
+   override the UA stylesheet's `dialog:not([open]) { display: none }` and
+   render the closed dialog in-flow instead of hidden -- verified against the
+   CSS cascade (an author rule always beats a UA rule of equal specificity). */
+dialog#table-modal[open] { display: flex; }
+#table-modal-toolbar {
+  display: flex; align-items: center; gap: 8px; margin-bottom: 16px;
+}
+#table-modal-search {
+  flex: 0 1 240px; box-sizing: border-box; font: inherit; font-size: 0.9375rem;
+  color: var(--text-1); background: transparent; border: none;
+  border-bottom: 1px solid var(--border-1); padding: 6px 2px;
+}
+#table-modal-search:focus { outline: none; border-bottom: 2px solid var(--accent); padding-bottom: 5px; }
+#table-modal-grid-mount { flex: 1 1 auto; overflow: auto; }
+dialog#conflict-dialog {
+  width: min(420px, 90vw); padding: 24px;
+}
+dialog#conflict-dialog[open] { display: block; }
+#conflict-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
+.table-hover-btn {
+  position: absolute; z-index: 10; border: none; border-radius: 4px;
+  background: var(--accent); color: #fff; font: inherit; font-size: 0.8125rem;
+  line-height: 16px; padding: 4px 10px; cursor: pointer;
+  box-shadow: 0 1px 3px rgba(60, 64, 67, 0.3);
+}
+.table-hover-btn.hidden { display: none; }
+/* Fixed rendered height (line-height 16px + 4px top/bottom padding = 24px) so
+   Task 2's positioning code can use a constant vertical offset instead of
+   reading `offsetHeight`, which would read 0 while the button still has
+   `display: none` on its very first show. */
 #card-pane {
   display: none; flex: 1 1 auto; overflow: auto; padding: 32px 24px;
   max-width: 760px; margin: 0; text-align: left;
@@ -471,6 +515,72 @@ body.dragging { user-select: none; cursor: col-resize; }
 }
 #table-pane .tabulator-cell.tabulator-validation-fail input,
 #table-pane .tabulator-cell.tabulator-validation-fail select {
+  border: none; color: var(--error); background: transparent;
+}
+#table-modal-grid-mount .tabulator {
+  position: relative; border: none; background: transparent;
+  font: inherit; font-size: 0.9375rem; color: var(--text-1); overflow: visible;
+}
+#table-modal-grid-mount .tabulator-header {
+  border-bottom: 1px solid var(--border-1); background: transparent;
+  color: var(--text-2); font-weight: 500;
+}
+#table-modal-grid-mount .tabulator-col {
+  border-right: none; background: transparent;
+}
+#table-modal-grid-mount .tabulator-col.tabulator-moving {
+  border: 1px solid var(--border-1); background: var(--surface);
+}
+#table-modal-grid-mount .tabulator-col .tabulator-col-title {
+  color: var(--text-2); font-weight: 500;
+}
+#table-modal-grid-mount .tabulator-col.tabulator-sortable.tabulator-col-sorter-element:hover {
+  background: var(--hover-1);
+}
+#table-modal-grid-mount .tabulator-col.tabulator-sortable[aria-sort="none"] .tabulator-col-sorter .tabulator-arrow {
+  border-bottom-color: var(--border-1);
+}
+#table-modal-grid-mount .tabulator-col.tabulator-sortable[aria-sort="ascending"] .tabulator-col-sorter .tabulator-arrow {
+  border-bottom-color: var(--accent);
+}
+#table-modal-grid-mount .tabulator-col.tabulator-sortable[aria-sort="descending"] .tabulator-col-sorter .tabulator-arrow {
+  border-top-color: var(--accent);
+}
+#table-modal-grid-mount .tabulator-tableholder { overflow: visible; }
+#table-modal-grid-mount .tabulator-table { background: transparent; color: var(--text-1); }
+#table-modal-grid-mount .tabulator-row {
+  background: transparent; border-bottom: 1px solid var(--border-2);
+}
+#table-modal-grid-mount .tabulator-row.tabulator-row-even { background: transparent; }
+#table-modal-grid-mount .tabulator-row.tabulator-selectable:hover { background: var(--hover-1); cursor: default; }
+#table-modal-grid-mount .tabulator-cell {
+  border-right: none; padding: 6px 8px; color: var(--text-1);
+}
+#table-modal-grid-mount .tabulator-cell.tabulator-frozen.tabulator-frozen-left {
+  border-right: 1px solid var(--border-2);
+}
+#table-modal-grid-mount .tabulator-header .tabulator-frozen.tabulator-frozen-left {
+  border-right: 1px solid var(--border-1);
+}
+#table-modal-grid-mount .tabulator-cell[tabulator-field="__delete"] {
+  display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+}
+#table-modal-grid-mount .tabulator-cell[tabulator-field="__delete"] svg { width: 14px; height: 14px; }
+#table-modal-grid-mount .tabulator-cell[tabulator-field="__delete"] path { fill: var(--text-3); }
+#table-modal-grid-mount .tabulator-row:hover .tabulator-cell[tabulator-field="__delete"] path { fill: var(--error); }
+#table-modal-grid-mount .tabulator-cell.tabulator-editing {
+  border: none; outline: none; padding: 0;
+}
+#table-modal-grid-mount .tabulator-cell.tabulator-editing input,
+#table-modal-grid-mount .tabulator-cell.tabulator-editing select {
+  border: none; border-bottom: 2px solid var(--accent); outline: none;
+  font: inherit; font-size: 0.9375rem; color: var(--text-1); background: transparent;
+}
+#table-modal-grid-mount .tabulator-cell.tabulator-validation-fail {
+  border: none; outline: 2px solid var(--error); outline-offset: -2px;
+}
+#table-modal-grid-mount .tabulator-cell.tabulator-validation-fail input,
+#table-modal-grid-mount .tabulator-cell.tabulator-validation-fail select {
   border: none; color: var(--error); background: transparent;
 }
 /* Tabulator's headerContextMenu (used for column rename/delete) is appended

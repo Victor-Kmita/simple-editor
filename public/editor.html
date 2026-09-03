@@ -154,6 +154,32 @@
       <div id="table-grid-mount"></div>
     </div>
   </main>
+  <dialog id="table-modal">
+    <div id="table-modal-toolbar">
+      <input id="table-modal-search" type="search" placeholder="Search" />
+      <button id="table-modal-add-row-btn" class="icon-btn" title="Add row" aria-label="Add row">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="12" y1="5" x2="12" y2="19"/>
+          <line x1="5" y1="12" x2="19" y2="12"/>
+        </svg>
+      </button>
+      <button id="table-modal-add-col-btn" class="icon-btn" title="Add column" aria-label="Add column">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="12" y1="5" x2="12" y2="19"/>
+          <line x1="5" y1="12" x2="19" y2="12"/>
+        </svg>
+      </button>
+      <button id="table-modal-done-btn" class="filled-btn">Done</button>
+    </div>
+    <div id="table-modal-grid-mount"></div>
+  </dialog>
+  <dialog id="conflict-dialog">
+    <p>Файл змінили в іншому місці.</p>
+    <div id="conflict-dialog-actions">
+      <button id="conflict-reload-btn" class="text-btn">Перезавантажити</button>
+      <button id="conflict-force-save-btn" class="filled-btn">Зберегти поверх</button>
+    </div>
+  </dialog>
   <div id="history-modal" class="modal hidden">
     <div class="modal-box">
       <div class="modal-header">
