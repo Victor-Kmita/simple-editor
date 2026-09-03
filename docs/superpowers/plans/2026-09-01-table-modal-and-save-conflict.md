@@ -56,7 +56,7 @@ Insert right after `</main>` (before the existing `<div id="history-modal" class
     <div id="table-modal-grid-mount"></div>
   </dialog>
   <dialog id="conflict-dialog">
-    <p>Файл змінили в іншому місці.</p>
+    <p>Файл змінили в іншому місці. Перезавантаження відкине ваші незбережені зміни; «Зберегти поверх» перезапише чужі.</p>
     <div id="conflict-dialog-actions">
       <button id="conflict-reload-btn" class="text-btn">Перезавантажити</button>
       <button id="conflict-force-save-btn" class="filled-btn">Зберегти поверх</button>
@@ -511,26 +511,40 @@ Claude-Session: https://claude.ai/code/session_011suRv6LV68Sgp5fD6j8WBs"
   - `cell.edit(forceEdit)` is a registered cell-component function (`Edit.js:50`) that calls `editCell(cell, forceEdit)` → `this.edit(cell, false, forceEdit)`. It does **not** clear the cell's existing value — the built-in input editor (`modules/Edit/defaults/editors/input.js:26`, `input.value = typeof cellValue !== "undefined" ? cellValue : ""`) always seeds the input with the current value, and the input DOM node exists synchronously by the time `cell.edit()` returns (`Edit.js`'s `edit()` method appends it to the cell element before returning).
   - The built-in input editor's keydown handling (`input.js:51-64`): `Enter` calls `onChange(e)` synchronously (commits via `success()`, which calls `clearEditor()`), `Escape` calls `cancel()` synchronously (also clears via `cancelEdit()` → `clearEditor(true)`), and `Tab` has no handler at all (`// case "Tab":` is commented out) — so Tab falls through to the browser's native default (shifting DOM focus out of the input) unless intercepted.
   - `SelectRange`'s own keydown handler (`modules/SelectRange/SelectRange.js:220-243`) already calls `editCell(activeCell)` when Enter is pressed on a selected, non-editing cell — "Enter opens the editor with existing content intact" is native behavior, nothing to add.
-  - The public `rangeChanged` event (`modules/SelectRange/Range.js:141`, `dispatchExternal`) fires whenever the active range's bounds change, with the `RangeComponent` as its argument. `RangeComponent` (`modules/SelectRange/RangeComponent.js`) exposes `getTopEdge()`/`getBottomEdge()`/`getLeftEdge()`/`getRightEdge()` (0-indexed positions in the same visible-column list as `selectableRangeRows`'s frozen header-column convention already used in this file — index 0 is always the frozen delete-button column) and `setBounds(startCellComponent, endCellComponent?)` to move/resize the range.
+  - `RangeComponent` (`modules/SelectRange/RangeComponent.js`) exposes `getTopEdge()`/`getBottomEdge()`/`getLeftEdge()`/`getRightEdge()` (0-indexed positions in the same visible-column list as `selectableRangeRows`'s frozen header-column convention already used in this file — index 0 is always the frozen delete-button column) and `setBounds(startCellComponent, endCellComponent?)` to move/resize the range.
+  - The public `rangeChanged` event (`modules/SelectRange/Range.js:141`, `dispatchExternal`) fires on a bounds change **only when a `Range` was already initialized** (`Range.js`'s `_updateMinMax`, gated on `this.initialized`) — the *first* bounds-set on a freshly created `Range` (which happens on every plain click: `newSelection` → `resetRanges()` → a brand-new default `Range`) fires `rangeAdded` instead. `Range.js` also no-ops `setStart`/`setEnd` when the new position equals the current one, so clicking a cell that happens to match the range's just-created default position (`[0, 1]`, `SelectRange.js`'s `createDefaultRange`) fires *neither* event. Tracking `rangeChanged` alone is therefore not reliable — and there is no public "get the active range right now" table function either. The approach below reads the range fresh at the moment it's needed, via the internal `grid.modules.selectRange.activeRange.getComponent()`, avoiding the staleness problem entirely instead of trying to track it through events.
 
-- [ ] **Step 1: Add range tracking and a cell-lookup helper**
+- [ ] **Step 1: Add a live range-lookup and a cell-lookup helper**
 
 Add near the top of `mountTableGrid`, after the `grid = new Tabulator(...)` call (`tableGrid.js:203`):
 
 ```js
-// Tracks the currently active selection range (updated on every click, drag, or
-// keyboard-nav change) so the keydown layer below knows which cell "typing" or
-// "Tab/Enter" should act on, without re-deriving it from DOM state each time.
-let activeRangeComponent = null;
-grid.on('rangeChanged', (range) => {
-  activeRangeComponent = range;
-});
+// Reads the currently active range fresh at call time rather than caching it
+// from an event. Tabulator's own `rangeChanged` event is NOT a reliable proxy
+// for "the active range right now": it fires only on a bounds change to an
+// already-initialized Range, while the FIRST bounds-set on a freshly created
+// Range (which happens on every plain click, since SelectRange starts a brand
+// new Range each time) fires `rangeAdded` instead -- and Range.js also no-ops
+// a bounds-set that doesn't actually change position, which can fire neither
+// event. There is no public "get the active range" table function, so this
+// reaches into the module directly the same way the SelectRange module itself
+// does internally (`this.activeRange`).
+function getActiveRangeComponent() {
+  const selectRange = grid.modules && grid.modules.selectRange;
+  return selectRange && selectRange.activeRange ? selectRange.activeRange.getComponent() : null;
+}
 
-// row/col are 0-indexed positions in the same visible-column list selectableRangeRows
-// already uses elsewhere in this file -- index 0 is always the frozen delete-button
-// column (makeDeleteColumnDef), never a real data column.
+// row is a DISPLAY position (matches range.getTopEdge()/getBottomEdge(), which
+// are cell.row.position - 1 -- a display-order index) -- grid.getRows() with no
+// argument returns rows in DATA order instead, which only coincides with
+// display order when no filter or sort is active. Must pass 'display'
+// explicitly or Tab/Enter/type-to-replace target the wrong row as soon as the
+// modal's search filter (Step 5 in Task 3) or a header sort is in effect.
+// col is a 0-indexed position in the same visible-column list selectableRangeRows
+// already uses elsewhere in this file -- index 0 is always the frozen
+// delete-button column (makeDeleteColumnDef), never a real data column.
 function getCellAt(row, col) {
-  const rows = grid.getRows();
+  const rows = grid.getRows('display');
   if (row < 0 || row >= rows.length) return null;
   const cells = rows[row].getCells();
   if (col < 0 || col >= cells.length) return null;
@@ -548,24 +562,46 @@ function isEditingNow() {
 }
 
 function moveActiveRange(dir) {
-  if (!activeRangeComponent) return;
-  let row = activeRangeComponent.getTopEdge();
-  let col = activeRangeComponent.getLeftEdge();
+  const active = getActiveRangeComponent();
+  if (!active) return;
+  let row = active.getTopEdge();
+  let col = active.getLeftEdge();
   if (dir === 'right') col += 1;
   if (dir === 'left') col -= 1;
   if (dir === 'down') row += 1;
   if (dir === 'up') row -= 1;
-  const rowCount = grid.getRows().length;
+  const rowCount = grid.getRows('display').length;
   const colCount = fields.length + 1; // +1 for the frozen delete-button column at index 0
   row = Math.max(0, Math.min(row, rowCount - 1));
   col = Math.max(1, Math.min(col, colCount - 1)); // never land on column 0 (delete button)
   const target = getCellAt(row, col);
-  if (target) activeRangeComponent.setBounds(target);
+  if (target) active.setBounds(target);
 }
 
-// Single keydown listener on `container` (not per-input): every cell editor's
-// input is a descendant of `container`, so this catches all of them via bubbling
-// without needing to attach a fresh listener each time a cell starts editing.
+// Enter is the one key where a bubble-phase check of `e.target` on `container`
+// cannot tell what happened: the built-in input editor's own listener (attached
+// directly to the input, so it runs at the TARGET phase -- before this
+// bubble-phase listener on the ancestor `container` sees the event at all) both
+// commits the value AND detaches the input from the DOM synchronously as part
+// of that commit (Tabulator's clearEditor() removes it before the event
+// continues propagating). By the time a bubble-phase listener runs, `e.target`
+// is a detached node and `e.target.closest('.tabulator-cell')` returns null --
+// so this capture-phase listener records "an Enter just happened on a grid
+// cell" WHILE the input is still attached and reliable to inspect, for the
+// bubble-phase listener below to consume once Tabulator's own commit has run.
+// It does not call preventDefault or act itself -- Tabulator's own listener
+// must still run normally to actually commit the edit.
+let pendingEnterDir = null;
+function onGridKeydownCapture(e) {
+  if (e.key !== 'Enter') return;
+  const isGridInput = e.target.tagName === 'INPUT' && !!e.target.closest('.tabulator-cell');
+  if (isGridInput) pendingEnterDir = e.shiftKey ? 'up' : 'down';
+}
+
+// Single bubble-phase keydown listener on `container` (not per-input): every
+// cell editor's input is a descendant of `container`, so this catches all of
+// them via bubbling without needing to attach a fresh listener each time a
+// cell starts editing.
 function onGridKeydown(e) {
   const isGridInput = e.target.tagName === 'INPUT' && !!e.target.closest('.tabulator-cell');
 
@@ -579,22 +615,26 @@ function onGridKeydown(e) {
     moveActiveRange(e.shiftKey ? 'left' : 'right');
     return;
   }
-  if (isGridInput && e.key === 'Enter') {
-    // The built-in input editor's own (target-phase) keydown listener already
-    // committed the value via its "Enter" case by the time this bubble-phase
-    // listener on `container` runs -- this only needs to move the selection.
-    moveActiveRange(e.shiftKey ? 'up' : 'down');
+  if (e.key === 'Enter' && pendingEnterDir) {
+    const dir = pendingEnterDir;
+    pendingEnterDir = null;
+    moveActiveRange(dir);
     return;
   }
   if (!isGridInput && !isEditingNow() && !e.ctrlKey && !e.metaKey && !e.altKey && e.key.length === 1) {
-    if (!activeRangeComponent) return;
+    const active = getActiveRangeComponent();
+    if (!active) return;
     // "Anchor" for typing purposes is approximated as the range's top-left cell
     // (not necessarily the true drag-anchor for a range dragged up/left) -- typing
     // over a multi-cell range editing only one cell is already the spec'd behavior
     // (no bulk-fill), and top-left is indistinguishable from the true anchor for
     // the common single-cell-click case this app's UI mostly produces.
-    const target = getCellAt(activeRangeComponent.getTopEdge(), activeRangeComponent.getLeftEdge());
-    if (!target) return;
+    const target = getCellAt(active.getTopEdge(), active.getLeftEdge());
+    // moveActiveRange already clamps col to >= 1, but the active range can in
+    // principle still be sitting on the delete-button column in some state this
+    // clamp never touched (e.g. before any click) -- cell.edit() throws on a
+    // column with no editor, and the delete column has none, so guard it too.
+    if (!target || target.getColumn().getField() === DELETE_FIELD) return;
     e.preventDefault();
     target.edit(true);
     const input = target.getElement().querySelector('input');
@@ -604,12 +644,13 @@ function onGridKeydown(e) {
     }
   }
 }
+container.addEventListener('keydown', onGridKeydownCapture, true);
 container.addEventListener('keydown', onGridKeydown);
 ```
 
-- [ ] **Step 3: Expose `isEditing()` and clean up the listener on destroy**
+- [ ] **Step 3: Expose `isEditing()` and clean up the listeners on destroy**
 
-In the returned object (`tableGrid.js:288-311`), add `isEditing` and remove the new listener in `destroy()`:
+In the returned object (`tableGrid.js:288-311`), add `isEditing` and remove the new listeners in `destroy()`:
 
 ```js
 return {
@@ -628,6 +669,7 @@ return {
   destroy() {
     container.removeEventListener('paste', onPasteCapture, true);
     container.removeEventListener('paste', onPasteBubble);
+    container.removeEventListener('keydown', onGridKeydownCapture, true);
     container.removeEventListener('keydown', onGridKeydown);
     grid.destroy();
   },
@@ -640,12 +682,14 @@ Run: `npm run build && npm start`, open the app on a markdown file with an exist
 
 Verify in the browser:
 - Clicking a cell selects it without opening the editor (unchanged Tabulator behavior).
-- Typing a printable character while a cell is selected (not editing) opens that cell's editor with only the typed character in it, cursor after it (type-to-replace).
-- Pressing Enter on a selected, non-editing cell opens the editor with the existing value intact, cursor... (native Tabulator behavior, confirm unchanged).
-- Tab commits the current edit and moves to the cell one column right (Shift+Tab: one column left, clamped at column 1, never landing on the delete-button column); Enter commits and moves one row down (Shift+Enter: one row up); confirm clamping at the grid's edges does not throw and does not wrap around.
+- Typing a printable character while a cell is selected (not editing) opens that cell's editor with only the typed character in it, cursor positioned right after it (type-to-replace).
+- Pressing Enter on a selected, non-editing cell opens the editor with the existing value intact and the input focused (native Tabulator behavior — `Edit.js`'s `focusCellNoEvent`/`rendered()` path — confirm it is unaffected by anything added in this task).
+- Tab commits the current edit and moves to the cell one column right (Shift+Tab: one column left, clamped at column 1, never landing on the delete-button column); Enter commits and moves one row down (Shift+Enter: one row up) — confirm Enter's move actually happens (this is the specific bug the capture-phase `pendingEnterDir` handling in Step 2 fixes: without it, Enter commits but the selection never moves, because `e.target` is already detached by the time a plain bubble-phase check would run). Confirm clamping at the grid's edges does not throw and does not wrap around, for both Tab and Enter.
+- With a search filter active in the modal's search box (Task 3 Step 5) or after clicking a column header to sort, confirm Tab/Enter/type-to-replace still act on the visually-correct row (this is what `grid.getRows('display')` in Step 1 is for).
+- Click a cell once (creating a fresh, just-initialized range) and, without touching any other cell first, immediately type a character: confirm it starts editing the correct (just-clicked) cell — this exercises `getActiveRangeComponent()` reading `grid.modules.selectRange.activeRange` directly rather than a value that might not have been populated yet by a `rangeChanged`/`rangeAdded` event.
 - Escape while editing cancels just the cell edit (value reverts, cell stays selected, dialog does not close — depends on Task 3 also being done; if run before Task 3, confirm at least that Tabulator's own cancel behavior is unaffected).
-- Click+drag to select a multi-cell range, Ctrl/Cmd+C copies the full range (`console.log` or paste into a scratch text field to confirm) — both before and after having used Tab/Enter navigation earlier in the same session (confirms the new keydown layer doesn't leave `activeRangeComponent` stale or break `selectableRange`'s own click/drag handling).
-- `console.log(grid.modules.edit.currentCell)` from the browser console confirms `.modules` is reachable on the public `Tabulator` instance as assumed in Step 2's `isEditingNow()`.
+- Click+drag to select a multi-cell range, Ctrl/Cmd+C copies the full range (`console.log` or paste into a scratch text field to confirm) — both before and after having used Tab/Enter navigation earlier in the same session (confirms the new keydown layer doesn't break `selectableRange`'s own click/drag handling).
+- `console.log(grid.modules.edit.currentCell)` and `console.log(grid.modules.selectRange.activeRange)` from the browser console confirm `.modules` and its `edit`/`selectRange` sub-objects are reachable on the public `Tabulator` instance exactly as assumed in Step 1/2.
 
 Fix any discrepancy found against the assumptions in Steps 1-2 before proceeding — this is exactly the kind of empirical check the design spec calls out as mandatory for this file.
 
@@ -718,7 +762,7 @@ app.put('/api/file/:id', requireAuth, async (req, res) => {
     const oauth2Client = await getAuthorizedClient(req.session.userId);
     const meta = await getFileMeta(oauth2Client, req.params.id);
     await assertEditableFile(meta);
-    if (!force && expectedModifiedTime && meta.modifiedTime !== expectedModifiedTime) {
+    if (!force && typeof expectedModifiedTime === 'string' && meta.modifiedTime !== expectedModifiedTime) {
       return res.status(409).json({ error: 'conflict', modifiedTime: meta.modifiedTime });
     }
     const updated = await updateFileContent(oauth2Client, req.params.id, content, meta.mimeType);
@@ -826,10 +870,11 @@ Near the existing `let markdownTableSession = null;` (`main.js:57`):
 let lastKnownModifiedTime = null;
 let saveInFlight = false;
 let saveQueued = false;
+let queuedForce = false;
 let conflictPaused = false; // true while the conflict dialog is open or pending resolution
 ```
 
-- [ ] **Step 2: Track `lastKnownModifiedTime` on load, reload, and rename**
+- [ ] **Step 2: Track `lastKnownModifiedTime` on load and rename**
 
 In `loadFile()`, right after `originalContent = file.content;` (`main.js:593`):
 
@@ -837,17 +882,42 @@ In `loadFile()`, right after `originalContent = file.content;` (`main.js:593`):
 lastKnownModifiedTime = file.modifiedTime;
 ```
 
-In `reloadFromDrive()`, right after `originalContent = file.content;` (`main.js:874`):
-
-```js
-lastKnownModifiedTime = file.modifiedTime;
-conflictPaused = false;
-```
-
 In `renameCurrentFile()`, right after `currentFileName = data.name;` (`main.js:236`):
 
 ```js
 lastKnownModifiedTime = data.modifiedTime;
+```
+
+`reloadFromDrive()` needs a larger change than a plain insertion — see Step 2b below.
+
+- [ ] **Step 2b: Make `reloadFromDrive()` report success or failure**
+
+The spec's error-handling rule requires that "if the reload itself fails, the conflict dialog stays up" — the conflict-reload button (Step 5 below) needs to know whether the reload actually succeeded before it decides to close the dialog and clear `conflictPaused`. Today `reloadFromDrive()` returns nothing and silently no-ops on a non-`ok` response (`main.js:872`, `if (!res.ok) return;`), and has no `try`/`catch` around the `fetch` at all (a network failure would throw, uncaught).
+
+Replace the start and end of `reloadFromDrive()` (`main.js:860-915`) — only the fetch line, the success-tracking insertion, and the final `return` are new; everything in between (the schema-card/table reparsing branches) is unchanged:
+
+```js
+async function reloadFromDrive() {
+  if (markdownTableSession) closeMarkdownTableSession();
+  let res;
+  try {
+    res = await fetch(`/api/file/${encodeURIComponent(fileId)}`);
+  } catch {
+    return false;
+  }
+  if (!res.ok) return false;
+  const file = await res.json();
+  originalContent = file.content;
+  lastKnownModifiedTime = file.modifiedTime;
+  conflictPaused = false;
+  view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: file.content } });
+  if (fileKind === 'markdown') renderPreview(file.content);
+
+  // ...unchanged schema-card and table reparsing branches (main.js:878-912)...
+
+  setDirty(false);
+  return true;
+}
 ```
 
 - [ ] **Step 3: Gate the autosave-scheduling in `loadFile()`'s `updateListener`**
@@ -869,48 +939,69 @@ const updateListener = EditorView.updateListener.of((update) => {
 
 - [ ] **Step 4: Rewrite `save()` with a single-flight guard, `expectedModifiedTime`, and 409 handling**
 
+`save()` and `forceSave()` (Step 5) must share ONE single-flight queue, not two independent ones — otherwise an autosave/Ctrl+S normal save can race a force-save that was just triggered from the conflict dialog: the force-save clears `conflictPaused` before its own PUT resolves, so a normal save that slips in during that window would fire concurrently with `expectedModifiedTime` still equal to the stale, pre-conflict value, either false-conflicting against the force-save's own imminent write or having the force-save silently overwrite it right after. Both are funneled through `runSave(force)` below so only one PUT is ever in flight at a time regardless of which path triggered it.
+
 Replace the existing `save()` (`main.js:670-698`) with:
 
 ```js
 async function save() {
   if (!view || conflictPaused) return;
   clearTimeout(autosaveTimer);
+  await runSave(false);
+}
+
+// Single-flight queue shared by save() and forceSave() (Step 5) -- see the note
+// above this step for why they cannot have independent guards. At most one
+// PUT is ever in flight; a call that arrives while one is already running only
+// sets a flag, consumed once by the in-flight call's `finally` block (any
+// further calls that arrive during THAT window just re-set the same flag, so
+// many rapid calls still coalesce into a single follow-up, not one per call).
+async function runSave(force) {
   if (saveInFlight) {
     saveQueued = true;
+    queuedForce = queuedForce || force;
     return;
   }
   saveInFlight = true;
   try {
-    await performSave();
+    await performSave(force);
   } finally {
     saveInFlight = false;
     if (saveQueued) {
+      const nextForce = queuedForce;
       saveQueued = false;
-      save();
+      queuedForce = false;
+      runSave(nextForce);
     }
   }
 }
 
-// Split out of save() so the single-flight guard above wraps every actual PUT,
-// including the one a coalesced follow-up call triggers.
-async function performSave() {
+async function performSave(force) {
   const content = view.state.doc.toString();
-  if (content === originalContent) {
+  if (!force && content === originalContent) {
     setDirty(false);
     return;
   }
   saveBtn.disabled = true;
   statusEl.textContent = 'Saving...';
 
+  const body = force
+    ? { content, force: true }
+    : { content, expectedModifiedTime: lastKnownModifiedTime };
   const res = await fetch(`/api/file/${encodeURIComponent(fileId)}`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ content, expectedModifiedTime: lastKnownModifiedTime }),
+    body: JSON.stringify(body),
   });
 
-  if (res.status === 409) {
-    const err = await res.json().catch(() => ({}));
-    if (err.modifiedTime) lastKnownModifiedTime = err.modifiedTime;
+  if (!force && res.status === 409) {
+    // Deliberately does NOT adopt `modifiedTime` from the 409 body as the new
+    // `lastKnownModifiedTime` -- the spec doesn't ask for it, and doing so
+    // would make the next normal save silently overwrite the other writer's
+    // change if `conflictPaused` were ever cleared without going through an
+    // actual reload (the only two ways out are Reload, which re-establishes
+    // `lastKnownModifiedTime` from a fresh GET, and force-save, which sends
+    // `force: true` unconditionally and doesn't depend on this value at all).
     conflictPaused = true;
     clearTimeout(autosaveTimer);
     saveBtn.disabled = false;
@@ -945,16 +1036,38 @@ function openConflictDialog() {
   conflictDialogEl.showModal();
 }
 
+// Native <dialog> fires a cancelable "cancel" event on Escape before "close".
+// Without suppressing it, Escape would dismiss this dialog while leaving
+// conflictPaused stuck true forever (save() returns immediately at its first
+// line for the rest of the session, with no further sign to the user) --
+// this dialog is deliberately not dismissible except via its own two buttons.
+conflictDialogEl.addEventListener('cancel', (e) => e.preventDefault());
+
 conflictReloadBtn.addEventListener('click', async () => {
   // Error-handling rule from the design spec: close any open table session
   // before the reload proceeds, so a session isn't left pointing at a text
   // range the incoming full-document replace may not even contain anymore.
-  // dialog.close() fires its "close" event (and therefore
-  // closeMarkdownTableSession()) synchronously before returning.
-  if (tableModalEl.open) tableModalEl.close();
-  conflictDialogEl.close();
-  conflictPaused = false;
-  await reloadFromDrive();
+  // Calls closeMarkdownTableSession() directly (not just tableModalEl.close())
+  // because dialog.close() is asynchronous -- see Task 3 Step 4's comment --
+  // and this ordering must happen before reloadFromDrive() proceeds, not at
+  // some later point after this handler has already moved on.
+  if (tableModalEl.open) {
+    closeMarkdownTableSession();
+    tableModalEl.close(); // closes the visible dialog; its own later "close"
+                           // event re-runs closeMarkdownTableSession(), which
+                           // is idempotent (see Task 3 Step 3's comment)
+  }
+  // Spec's error-handling rule: if the reload itself fails, the conflict
+  // dialog stays up rather than silently closing, so the user isn't left
+  // thinking the conflict was resolved when it wasn't. Only close the dialog
+  // (conflictPaused is cleared inside reloadFromDrive() itself, on success)
+  // once the reload has actually succeeded.
+  const ok = await reloadFromDrive();
+  if (ok) {
+    conflictDialogEl.close();
+  } else {
+    statusEl.textContent = 'Reload failed, try again';
+  }
 });
 
 conflictForceSaveBtn.addEventListener('click', async () => {
@@ -965,27 +1078,7 @@ conflictForceSaveBtn.addEventListener('click', async () => {
 
 async function forceSave() {
   if (!view) return;
-  const content = view.state.doc.toString();
-  saveBtn.disabled = true;
-  statusEl.textContent = 'Saving...';
-  const res = await fetch(`/api/file/${encodeURIComponent(fileId)}`, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ content, force: true }),
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    statusEl.textContent = `Save failed: ${err.error || res.status}`;
-    saveBtn.disabled = false;
-    return;
-  }
-  const data = await res.json();
-  // force: true still updates lastKnownModifiedTime from the response, so the
-  // next normal save doesn't immediately re-conflict against its own write.
-  lastKnownModifiedTime = data.modifiedTime;
-  originalContent = content;
-  setDirty(false);
-  if (view.state.doc.toString() !== originalContent) autosaveTimer = setTimeout(save, AUTOSAVE_DELAY);
+  await runSave(true);
 }
 ```
 
