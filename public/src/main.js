@@ -225,7 +225,10 @@ async function renameCurrentFile() {
   // lastKnownModifiedTime, racing this PATCH) -- left open deliberately, see
   // progress.md's final-review-fixes entry.
   if (saveInFlight && currentSavePromise) {
-    await currentSavePromise;
+    // Only waiting for the save to no longer be in flight, not for it to
+    // succeed -- a rejected save (network error, etc.) must not skip the
+    // PATCH below or its own error-handling path.
+    await currentSavePromise.catch(() => {});
   }
   const res = await fetch(`/api/file/${encodeURIComponent(fileId)}/name`, {
     method: 'PATCH',
