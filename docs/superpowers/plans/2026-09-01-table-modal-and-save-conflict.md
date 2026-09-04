@@ -20,6 +20,8 @@
 - Drive API v3 has no `If-Match`/ETag precondition on file content writes — the server-side conflict check in Part B is a narrowed, not closed, TOCTOU window. This is accepted for this iteration (see the spec's Part B Error-handling section).
 - `#table-pane` (standalone CSV/TSV files) is unaffected by this whole plan and keeps its current markup, wiring, and toolbar ids (`#table-search`, `#table-add-row-btn`, `#table-add-col-btn`). The new dialog gets its own, separately-wired toolbar ids.
 
+**Amendment (commit `501345d`, Task 7):** the "no new Tabulator config" constraint above and the `selectableRange: true` constraint's claim that it "disables Tabulator's own built-in Tab/Enter-during-edit navigation entirely" no longer hold. Task 7 found that in the installed Tabulator v6.5.2 build, a module-init-order bug leaves `SelectRange.js`'s `edit-nav-disabled` hook not yet registered at the point `Edit.js` checks it, so Tabulator's own Tab/Shift+Tab handler still fires (via `table.element`) ahead of this file's own `onGridKeydown`, committing and pre-filling the destination cell's editor before the custom keydown layer runs. The fix adds `keybindings: { navNext: false, navPrev: false }` to the Tabulator config in `tableGrid.js`, handing Tab/Shift+Tab entirely to the existing commit-via-blur/`moveActiveRange` path. See `progress.md`'s Task 7 entry for the full trace.
+
 ---
 
 ### Task 1: `editor.html` + `style.css` — dialog markup and styling

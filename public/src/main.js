@@ -68,6 +68,8 @@ let lastKnownModifiedTime = null;
 let saveInFlight = false;
 let saveQueued = false;
 let queuedForce = false;
+let currentSavePromise = null; // resolves once runSave's whole queue (including any
+                                // queued follow-up) has fully drained; see renameCurrentFile
 let conflictPaused = false; // true while the conflict dialog is open or pending resolution
 
 const AUTOSAVE_DELAY = 2000;
@@ -213,6 +215,17 @@ async function renameCurrentFile() {
     filenameEl.value = currentFileName;
     syncFilenameSize();
     return;
+  }
+  // Wait for any in-flight save to finish before issuing the rename PATCH:
+  // the PATCH and a concurrent save's PUT response can otherwise arrive out
+  // of order, and if the PATCH lands after the PUT, lastKnownModifiedTime
+  // below ends up set to the PATCH's (now-stale) timestamp -- causing the
+  // next legitimate save to spuriously 409. This does not close the mirror
+  // race (a save starting after this await, using the pre-rename
+  // lastKnownModifiedTime, racing this PATCH) -- left open deliberately, see
+  // progress.md's final-review-fixes entry.
+  if (saveInFlight && currentSavePromise) {
+    await currentSavePromise;
   }
   const res = await fetch(`/api/file/${encodeURIComponent(fileId)}/name`, {
     method: 'PATCH',
@@ -485,8 +498,20 @@ tableModalDoneBtn.addEventListener('click', () => tableModalEl.close());
 // Native <dialog> has no built-in "click outside closes it" behavior. A click
 // whose target is the dialog element itself (not a descendant) means it landed
 // on the ::backdrop area or the dialog's own padding, not on any of its content.
+//
+// A `click` event's target is the two events' common ancestor when `mousedown`
+// and `mouseup` land on different elements -- so a cell-range drag-select
+// started inside the grid (mousedown on a cell) and released outside the
+// dialog's box bubbles up to a `click` whose target is tableModalEl itself,
+// which would close the dialog mid-drag. Recording the mousedown target and
+// requiring both events to have hit the backdrop rules that out.
+let tableModalMousedownOnBackdrop = false;
+tableModalEl.addEventListener('mousedown', (e) => {
+  tableModalMousedownOnBackdrop = e.target === tableModalEl;
+});
 tableModalEl.addEventListener('click', (e) => {
-  if (e.target === tableModalEl) tableModalEl.close();
+  if (e.target === tableModalEl && tableModalMousedownOnBackdrop) tableModalEl.close();
+  tableModalMousedownOnBackdrop = false;
 });
 
 // Escape must be checked at capture phase: Tabulator's own input editor cancels
@@ -661,20 +686,28 @@ async function runSave(force) {
   if (saveInFlight) {
     saveQueued = true;
     queuedForce = queuedForce || force;
-    return;
+    return currentSavePromise;
   }
   saveInFlight = true;
-  try {
-    await performSave(force);
-  } finally {
-    saveInFlight = false;
-    if (saveQueued) {
-      const nextForce = queuedForce;
-      saveQueued = false;
-      queuedForce = false;
-      runSave(nextForce);
+  currentSavePromise = (async () => {
+    try {
+      await performSave(force);
+    } finally {
+      saveInFlight = false;
+      if (saveQueued) {
+        const nextForce = queuedForce;
+        saveQueued = false;
+        queuedForce = false;
+        // Awaited (not fire-and-forget) so currentSavePromise only resolves once
+        // the whole queue has drained -- see renameCurrentFile, which awaits this
+        // promise to avoid racing its PATCH against an in-flight save's PUT.
+        await runSave(nextForce);
+      } else {
+        currentSavePromise = null;
+      }
     }
-  }
+  })();
+  return currentSavePromise;
 }
 
 async function performSave(force) {
@@ -745,7 +778,36 @@ function openConflictDialog() {
 // conflictPaused stuck true forever (save() returns immediately at its first
 // line for the rest of the session, with no further sign to the user) --
 // this dialog is deliberately not dismissible except via its own two buttons.
+//
+// preventDefault()'ing "cancel" is NOT sufficient on its own. Per the HTML
+// close-watcher spec, a dialog's "cancel" event is only cancelable while the
+// window still holds "history-action user activation", and each
+// preventDefault()'d cancel consumes that activation -- verified live: after
+// one printable keypress (which grants activation), Escape #1 fires a
+// cancelable "cancel" (successfully prevented here), but Escape #2 fires
+// "cancel" with cancelable=false, which closes the dialog anyway via the
+// native "close" event, regardless of this listener.
+//
+// The real fix is the capture-phase keydown listener below, which stops
+// Escape from ever reaching the point of firing "cancel" at all (verified
+// live: with it in place, four consecutive Escapes produce no "cancel" event
+// whatsoever). This "cancel" listener and the "close" listener below are both
+// kept as defense in depth, not as the primary defense.
+conflictDialogEl.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') e.preventDefault();
+}, { capture: true });
+
 conflictDialogEl.addEventListener('cancel', (e) => e.preventDefault());
+
+// Belt-and-suspenders safety net: if "close" ever fires while conflictPaused
+// is still true (e.g. the keydown/cancel guards above are ever bypassed by a
+// future browser behavior change), re-open the dialog rather than silently
+// leaving saving dead for the rest of the session. Deferred via setTimeout
+// because "close" fires while the dialog is mid-teardown; showModal() called
+// synchronously from inside its own "close" handler is unreliable.
+conflictDialogEl.addEventListener('close', () => {
+  if (conflictPaused) setTimeout(() => openConflictDialog(), 0);
+});
 
 conflictReloadBtn.addEventListener('click', async () => {
   // Error-handling rule from the design spec: close any open table session
@@ -770,14 +832,26 @@ conflictReloadBtn.addEventListener('click', async () => {
   const ok = await reloadFromDrive();
   if (ok) {
     conflictDialogEl.close();
+    // If the table modal was open above, its own "close" call above already
+    // ran view.focus() while the conflict dialog was still modal -- a no-op,
+    // since the editor was inert at that point -- and by the time this
+    // dialog's own focus-restore runs, the element it would restore focus to
+    // may already have been removed from the DOM (the table grid mount was
+    // cleared). Re-focus the editor explicitly so the user isn't left with
+    // focus stranded on document.body. Verified live: without this, focus
+    // landed on document.body after Reload closed both dialogs.
+    view.focus();
   } else {
     statusEl.textContent = 'Reload failed, try again';
   }
 });
 
 conflictForceSaveBtn.addEventListener('click', async () => {
-  conflictDialogEl.close();
+  // Clear conflictPaused before close(): the dialog's own "close" listener
+  // (below) re-opens the dialog if conflictPaused is still true when "close"
+  // fires, so this ordering matters, not just style.
   conflictPaused = false;
+  conflictDialogEl.close();
   await forceSave();
 });
 
