@@ -200,6 +200,40 @@ export function mountTableGrid(container, initialColumns, initialRows, onDataCha
     // and the delete-button column's own cellClick (row delete) still works
     // unaffected (a separate Tabulator hook, cell-mousedown, not cellClick).
     selectableRangeRows: true,
+    // Verified live (Task 7) against the installed v6.5.2 source: Tabulator's own
+    // Keybindings module (Keybindings.js) binds Tab/Shift+Tab to the "navNext"/
+    // "navPrev" actions by default, and Edit.js's initialize() only skips
+    // subscribing to them when `this.confirm("edit-nav-disabled")` returns true --
+    // a hook SelectRange.js *does* register (unconditionally, once selectableRange
+    // is on) specifically to suppress this. In the shipped build the two modules'
+    // initialize() order leaves that hook not yet registered at the point Edit.js
+    // checks it, so Edit's own Tab handler (keybindingNavigateNext ->
+    // navigateRight() -> nextCell.getComponent().edit()) still runs. Its listener
+    // sits on `table.element` (inside `container`), a bubble-phase ancestor closer
+    // to the event target than this file's own `container`-level onGridKeydown
+    // listener below -- so it fires FIRST, committing the current cell via its own
+    // path and opening an editor on the destination cell PRE-FILLED with that
+    // cell's existing value (cursor at the end). onGridKeydown's own Tab branch
+    // then runs on top of that: typing to "replace" the destination cell actually
+    // appends after its old value, since `isEditingNow()` is already true by then
+    // (confirmed empirically: Tab from a "Name" cell onto a "Role" cell containing
+    // "Engineer", then typing "X", left the cell reading "EngineerX" instead of
+    // "X"). Explicitly disabling both default bindings here hands Tab/Shift+Tab
+    // entirely to this file's own onGridKeydown (which commits via `e.target.blur()`
+    // then calls moveActiveRange without opening an editor, matching Enter's
+    // already-correct behavior) -- confirmed live after this fix that Tab/Shift+Tab
+    // no longer auto-opens the destination cell, and that `e.target.blur()` alone
+    // (with Tabulator's own committer now out of the way) still reliably commits
+    // the typed value, so no separate explicit-commit code path is needed. No
+    // behavior change for a SELECTED-but-not-editing cell: Edit.js's
+    // `keybindingNavigateNext`/`navigatePrev` already no-op there (both default
+    // to `cell = this.currentCell`, which is only truthy while editing), and
+    // SelectRange.js's own `_handleKeyDown` doesn't handle Tab at all (only
+    // Enter/Backspace/Delete) -- so Tab on a merely-selected cell was already
+    // falling through to the browser's native focus movement before this
+    // change (trapped inside the dialog by the focus-trap check below), and
+    // still does after it.
+    keybindings: { navNext: false, navPrev: false },
   });
 
   // Reads the currently active range fresh at call time rather than caching it
