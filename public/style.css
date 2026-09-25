@@ -632,14 +632,26 @@ dialog#conflict-dialog[open] { display: block; }
      all, so this doesn't come up. */
   #toolbar {
     flex-wrap: wrap;
+    /* Positioning context for the toolbar-relative dropdown-menu fix below
+       (see the comment near `#toolbar .dropdown` further down). */
+    position: relative;
   }
   /* Flex items shrink to their min-content by default; without a floor here,
      #filename (a disabled text input) gets squeezed down to a few px wide by
-     the fixed-size icon buttons around it before the toolbar's own overflow
-     scroll ever kicks in (verified empirically). Give it a readable floor and
-     let the toolbar scroll for the rest instead. */
+     the fixed-size icon buttons around it before it wraps to its own row
+     (verified empirically). Give it a readable floor instead. */
   #filename {
     min-width: 100px;
+  }
+  /* #status's min-content width (varies with its text, e.g. "Saved" vs.
+     "Unsaved changes") would otherwise participate in where #toolbar wraps,
+     shifting the wrap point as the user types. Pin it to 0 and truncate so
+     it never influences the wrap. */
+  #status {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   /* Touch targets: 40px is just under Apple's 44px HIG minimum. Bump icon
@@ -652,9 +664,16 @@ dialog#conflict-dialog[open] { display: block; }
   .menu-item {
     padding: 12px 20px;
   }
+  /* min-height alone would raise the rendered height above the buttons'
+     existing border-radius (18px, half of the desktop 36px height), turning
+     the pill shape into a rounded rectangle at 44px -- 22px keeps it a pill
+     at the new height. This also fixes .text-btn.revision-restore (28px
+     normally, no border-radius of its own -- it inherits 18px from .text-btn
+     above), which grows to the same 44px here. */
   .text-btn,
   .filled-btn {
     min-height: 44px;
+    border-radius: 22px;
   }
   /* The share dialog's link-sharing toggle: enlarge its hit area (the input
      already covers `.switch` via `inset: 0`) without resizing the visible track/thumb. */
@@ -682,10 +701,12 @@ dialog#conflict-dialog[open] { display: block; }
   }
 
   /* iOS Safari zooms the page on focusing any input/textarea/contenteditable
-     with a computed font-size under 16px. These controls were under that
-     threshold; bump them to 16px here rather than touching desktop typography.
-     #card-pane inputs and textareas are 0.9375rem (15px); #share-email,
-     #table-search and #table-modal-search are 0.875-0.9375rem (14-15px).
+     whose computed font-size isn't exactly 16px. Most of these were under
+     that size; bump them to 16px here rather than touching desktop
+     typography. #card-pane inputs and textareas are 0.9375rem (15px);
+     #share-email, #table-search and #table-modal-search are 0.875-0.9375rem
+     (14-15px). #filename is the opposite case: it's 1.125rem (18px), so this
+     rule brings it DOWN to the zoom-safe baseline rather than up.
      `.cm-scroller` (CodeMirror's real editable surface, and the ancestor
      `.cm-content`/`.cm-gutters` inherit font-size from) defaults to 13px --
      verified live -- because it sets `font-family: monospace` with no
@@ -708,11 +729,31 @@ dialog#conflict-dialog[open] { display: block; }
     font-size: 16px;
   }
 
-  /* Dropdown menus (#format-menu, #table-menu, #mode-menu, share-email
-     suggestions) are anchored `right: 0` to their own toolbar button, so they
-     open leftward and don't run off the right edge -- but a 220px-wide menu
-     opening from a button near the left edge of a ~375px viewport can still
-     run off the left edge. Clamp width instead of repositioning per-menu. */
+  /* Toolbar dropdown menus (#format-menu, #table-menu, #mode-menu, each a
+     `.dropdown > .menu`) are `position: absolute` relative to their own
+     `.dropdown` (`position: relative`, see line ~58), anchored `right: 0`.
+     Once #toolbar wraps to 2-3 rows above, a button can wrap to the start of
+     a row near the left edge of the screen -- its menu, still anchored
+     `right: 0` to that button and 220px+ wide, then opens far past the left
+     edge of the viewport (measured live: negative x). Making #toolbar itself
+     the positioning context, and each `.dropdown` `position: static`,
+     anchors every toolbar menu to the toolbar's own right edge instead,
+     regardless of which row its button wrapped to. Scoped to #toolbar so it
+     doesn't touch the share modal's own #share-email-wrap /
+     #share-email-suggestions dropdown, which is unrelated and keeps its
+     current (unaffected) behavior. #toolbar's own `position: relative` for
+     this lives on its base mobile rule above (next to `flex-wrap: wrap`). */
+  #toolbar .dropdown {
+    position: static;
+  }
+  #toolbar .menu {
+    right: 12px;
+  }
+  /* Width clamp for menus not covered by the toolbar-relative positioning
+     above -- currently just #share-email-suggestions, still anchored to its
+     own #share-email-wrap button -- so it can't exceed a narrow viewport's
+     width either. For #toolbar's own dropdowns, left-edge overflow is
+     prevented by the toolbar-relative positioning above, not this clamp. */
   .menu {
     max-width: calc(100vw - 24px);
   }
