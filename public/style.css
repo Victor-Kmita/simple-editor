@@ -606,3 +606,160 @@ dialog#conflict-dialog[open] { display: block; }
   background: var(--hover-1); cursor: pointer;
 }
 .tabulator-menu .tabulator-menu-separator { border-top: 1px solid var(--border-2); }
+
+/* ---- Mobile layout (viewport <= 768px) ----
+   768px is the conventional phone/tablet breakpoint; nothing in this app's
+   layout suggested a more specific number. Must stay in sync with the
+   `MOBILE_BREAKPOINT` media query in main.js, which drives the same cutoff
+   for 'split' mode's single-pane fallback. Table-grid editing (the
+   Tabulator-based #table-modal, #table-pane and #card-pane grids) stays
+   desktop-only by design -- these rules only make it fit on screen and stay
+   dismissible, not touch-friendly to operate. */
+@media (max-width: 768px) {
+  /* Toolbar holds ~10 icon buttons plus filename/status/save and does not
+     wrap by default; below ~768px it no longer fits on one row (verified
+     empirically: without this, #toolbar's content overflows the viewport
+     width). Wrapping to a second row, rather than `overflow-x: auto`, is
+     deliberate: giving #toolbar its own overflow triggers a CSS rule that
+     isn't obvious from either property alone -- setting overflow-x to
+     anything but `visible` forces overflow-y to compute as `auto` too if it
+     was `visible`, which clips the dropdown menus' absolute-positioned
+     `.menu` elements (they extend below the toolbar's own box). Verified
+     live: a `.menu`'s `getBoundingClientRect()` looked correct (on-screen,
+     non-zero size) under `overflow-x: auto`, yet it did not actually paint --
+     a case where measuring a rect alone was not enough and a real screenshot
+     was needed to catch it. Wrapping avoids giving #toolbar any overflow at
+     all, so this doesn't come up. */
+  #toolbar {
+    flex-wrap: wrap;
+  }
+  /* Flex items shrink to their min-content by default; without a floor here,
+     #filename (a disabled text input) gets squeezed down to a few px wide by
+     the fixed-size icon buttons around it before the toolbar's own overflow
+     scroll ever kicks in (verified empirically). Give it a readable floor and
+     let the toolbar scroll for the rest instead. */
+  #filename {
+    min-width: 100px;
+  }
+
+  /* Touch targets: 40px is just under Apple's 44px HIG minimum. Bump icon
+     buttons and menu/dialog buttons on mobile only -- desktop sizing (40px)
+     is left as-is. */
+  .icon-btn {
+    width: 44px;
+    height: 44px;
+  }
+  .menu-item {
+    padding: 12px 20px;
+  }
+  .text-btn,
+  .filled-btn {
+    min-height: 44px;
+  }
+  /* The share dialog's link-sharing toggle: enlarge its hit area (the input
+     already covers `.switch` via `inset: 0`) without resizing the visible track/thumb. */
+  .switch {
+    padding: 12px 0;
+  }
+  /* #card-pane's json-editor-generated add/remove/move buttons (array item
+     controls) are real editing controls, currently 32x32 -- same treatment
+     as .icon-btn. */
+  #card-pane button[class^="json-editor-btn-"] {
+    width: 44px;
+    height: 44px;
+  }
+  /* #table-menu's insert-table size picker: each cell is the entire
+     interaction and was 20x20, worse than any other control on this audit.
+     Same 44px floor as .icon-btn. Grid track sizes must change alongside the
+     cell size or cells overflow their 20px tracks. */
+  #table-grid {
+    grid-template-columns: repeat(6, 44px);
+    gap: 6px;
+  }
+  .grid-cell {
+    width: 44px;
+    height: 44px;
+  }
+
+  /* iOS Safari zooms the page on focusing any input/textarea/contenteditable
+     with a computed font-size under 16px. These controls were under that
+     threshold; bump them to 16px here rather than touching desktop typography.
+     #card-pane inputs and textareas are 0.9375rem (15px); #share-email,
+     #table-search and #table-modal-search are 0.875-0.9375rem (14-15px).
+     `.cm-scroller` (CodeMirror's real editable surface, and the ancestor
+     `.cm-content`/`.cm-gutters` inherit font-size from) defaults to 13px --
+     verified live -- because it sets `font-family: monospace` with no
+     explicit size, and Chromium/Safari's default size for the monospace
+     generic family (13px) differs from the standard 16px default; bumping it
+     here also keeps the gutter line numbers in sync with the content, since
+     they inherit from the same ancestor. */
+  #filename,
+  #share-email,
+  #table-search,
+  #table-modal-search,
+  #card-pane input[type="text"],
+  #card-pane input[type="email"],
+  #card-pane input[type="url"],
+  #card-pane select,
+  #card-pane textarea {
+    font-size: 16px;
+  }
+  #editor-pane .cm-scroller {
+    font-size: 16px;
+  }
+
+  /* Dropdown menus (#format-menu, #table-menu, #mode-menu, share-email
+     suggestions) are anchored `right: 0` to their own toolbar button, so they
+     open leftward and don't run off the right edge -- but a 220px-wide menu
+     opening from a button near the left edge of a ~375px viewport can still
+     run off the left edge. Clamp width instead of repositioning per-menu. */
+  .menu {
+    max-width: calc(100vw - 24px);
+  }
+
+  /* Dialogs must fit a ~375-430px viewport without overflowing it, even
+     though the grid editing inside #table-modal stays cramped/desktop-shaped
+     on purpose (out of scope, see tableGrid.js). */
+  dialog#table-modal {
+    /* border-box: the dialog has no global box-sizing reset, so a plain
+       `width: 96vw` here would add its own padding on top and overflow the
+       viewport by exactly that padding -- verified live. */
+    box-sizing: border-box;
+    width: 96vw;
+    max-width: 96vw;
+    /* `vh` resolves against the large viewport on iOS Safari, so the modal's
+       bottom edge can sit under the collapsed URL bar; `dvh` (dynamic
+       viewport height, widely supported since 2022) tracks the actual
+       visible area. `vh` stays first as the fallback for anything without
+       `dvh` support. */
+    height: 90vh;
+    height: 90dvh;
+    max-height: 90vh;
+    max-height: 90dvh;
+    padding: 12px 12px 16px;
+  }
+  #table-modal-toolbar {
+    flex-wrap: wrap;
+  }
+  /* conflict-dialog's desktop rule is `width: min(420px, 90vw); padding: 24px;`
+     with no box-sizing reset -- below ~466px wide, 90vw governs and the 24px
+     padding on each side is added on top of it, overflowing the viewport by
+     the padding amount (verified live at 390px: 9px overflow). border-box
+     fixes it without changing the desktop-visible size (420px still wins
+     there). */
+  dialog#conflict-dialog {
+    box-sizing: border-box;
+  }
+  .modal-box {
+    width: 94vw;
+  }
+  .history-body {
+    flex-direction: column;
+  }
+  #revision-list {
+    flex: 0 0 auto;
+    max-height: 35vh;
+    border-right: none;
+    border-bottom: 1px solid var(--border-2);
+  }
+}

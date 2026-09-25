@@ -103,6 +103,15 @@ function currentMode() {
   return viewActive ? 'view' : savedMode;
 }
 
+// Below this width there isn't room for two side-by-side panes (see the
+// `@media (max-width: 768px)` block in style.css, which this constant must
+// stay in sync with). 'split' mode falls back to single-pane (editor only,
+// same as 'plain'/'markdown') rather than a real vertical stack: on a
+// ~375-430px phone each half of a stacked split would be too short to be
+// useful, and the existing #mode-btn menu already lets a mobile user flip
+// to 'view' to read the rendered preview instead.
+const MOBILE_BREAKPOINT = window.matchMedia('(max-width: 768px)');
+
 function applyLayout() {
   if (fileKind === 'schema-card') {
     cardPaneEl.style.display = rawViewActive ? 'none' : 'block';
@@ -128,16 +137,21 @@ function applyLayout() {
     return;
   }
   const mode = currentMode();
+  const showSplit = mode === 'split' && !MOBILE_BREAKPOINT.matches;
   editorPaneEl.style.display = mode === 'view' ? 'none' : '';
-  previewEl.style.display = mode === 'view' || mode === 'split' ? '' : 'none';
-  dividerEl.style.display = mode === 'split' ? '' : 'none';
-  editorPaneEl.style.flexBasis = mode === 'split' ? `${splitRatio * 100}%` : '100%';
+  previewEl.style.display = mode === 'view' || showSplit ? '' : 'none';
+  dividerEl.style.display = showSplit ? '' : 'none';
+  editorPaneEl.style.flexBasis = showSplit ? `${splitRatio * 100}%` : '100%';
   modeLabelEl.textContent = MODE_LABELS[mode];
   modeMenu.querySelectorAll('[data-mode]').forEach((item) => {
     item.classList.toggle('active', item.dataset.mode === mode);
   });
 }
 applyLayout();
+// Re-run layout when crossing the mobile breakpoint (window resize, phone
+// rotation, or a desktop window dragged narrow) so 'split' mode's fallback
+// above engages/disengages without needing a mode change or reload.
+MOBILE_BREAKPOINT.addEventListener('change', applyLayout);
 
 function setMode(mode) {
   if (mode === 'view') {
