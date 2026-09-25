@@ -28,6 +28,7 @@ const saveBtn = document.getElementById('save-btn');
 const previewEl = document.getElementById('preview-pane');
 const panesEl = document.getElementById('panes');
 const editorPaneEl = document.getElementById('editor-pane');
+const mdFormatBarEl = document.getElementById('md-format-bar');
 const dividerEl = document.getElementById('divider');
 const cardPaneEl = document.getElementById('card-pane');
 const newCardBtn = document.getElementById('new-card-btn');
@@ -113,6 +114,10 @@ function currentMode() {
 const MOBILE_BREAKPOINT = window.matchMedia('(max-width: 768px)');
 
 function applyLayout() {
+  // The mobile formatting bar (shown by a max-width:768px rule in style.css)
+  // only makes sense for markdown; #editor-pane is also shown for the raw
+  // view of CSV/schema-card files. In 'view' mode the whole pane is hidden.
+  mdFormatBarEl.hidden = fileKind !== 'markdown';
   if (fileKind === 'schema-card') {
     cardPaneEl.style.display = rawViewActive ? 'none' : 'block';
     editorPaneEl.style.display = rawViewActive ? '' : 'none';
@@ -913,6 +918,39 @@ function applyLinePrefix(prefix) {
   }
   view.focus();
 }
+
+// Heading buttons of the mobile bar: replace any existing `#{1,6} ` prefix
+// with the requested level; the same level again removes it. (The desktop
+// menu's applyLinePrefix only toggles an exact prefix, and is left as is.)
+function applyHeading(level) {
+  if (!view) return;
+  const sel = view.state.selection.main;
+  const line = view.state.doc.lineAt(sel.from);
+  const existing = /^#{1,6} /.exec(line.text);
+  const oldLen = existing ? existing[0].length : 0;
+  const newPrefix = existing && oldLen - 1 === level ? '' : '#'.repeat(level) + ' ';
+  const delta = newPrefix.length - oldLen;
+  const remap = (pos) =>
+    pos <= line.from + oldLen ? line.from + newPrefix.length : pos + delta;
+  view.dispatch({
+    changes: { from: line.from, to: line.from + oldLen, insert: newPrefix },
+    selection: EditorSelection.range(remap(sel.anchor), remap(sel.head)),
+  });
+  view.focus();
+}
+
+// Keep the editor focused (and the iOS keyboard open) when a bar button is
+// pressed: preventing default on pointerdown/mousedown stops the button from
+// taking focus, so CodeMirror keeps its selection. The action runs on click.
+mdFormatBarEl.addEventListener('pointerdown', (e) => e.preventDefault());
+mdFormatBarEl.addEventListener('mousedown', (e) => e.preventDefault());
+mdFormatBarEl.querySelectorAll('button').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    if (btn.dataset.inline) applyFormat(btn.dataset.inline);
+    else if (btn.dataset.heading) applyHeading(Number(btn.dataset.heading));
+    else if (btn.dataset.prefix) applyLinePrefix(btn.dataset.prefix);
+  });
+});
 
 const formatBtn = document.getElementById('format-btn');
 const formatMenu = document.getElementById('format-menu');

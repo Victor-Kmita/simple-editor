@@ -128,7 +128,16 @@
     <button id="save-btn" class="filled-btn" disabled>Save</button>
   </header>
   <main id="panes">
-    <div id="editor-pane"></div>
+    <div id="editor-pane">
+      <div id="md-format-bar" role="toolbar" aria-label="Markdown formatting" hidden>
+        <button type="button" data-inline="**" aria-label="Bold"><b>B</b></button>
+        <button type="button" data-inline="*" aria-label="Italic"><i>I</i></button>
+        <button type="button" data-heading="1" aria-label="Heading 1">H1</button>
+        <button type="button" data-heading="2" aria-label="Heading 2">H2</button>
+        <button type="button" data-heading="3" aria-label="Heading 3">H3</button>
+        <button type="button" data-prefix="> " aria-label="Quote">&ldquo;</button>
+      </div>
+    </div>
     <div id="divider"></div>
     <div id="preview-pane"></div>
     <div id="card-pane"></div>

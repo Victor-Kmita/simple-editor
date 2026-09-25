@@ -109,6 +109,8 @@ body {
 }
 #editor-pane, #preview-pane { overflow: auto; }
 #editor-pane { position: relative; flex: 0 0 50%; min-width: 0; }
+/* Mobile-only formatting bar; shown by the max-width:768px block below. */
+#md-format-bar { display: none; }
 #preview-pane { flex: 1 1 0; min-width: 0; padding: 16px 24px; }
 #divider {
   flex: 0 0 3px; cursor: col-resize; background: transparent;
@@ -802,5 +804,51 @@ dialog#conflict-dialog[open] { display: block; }
     max-height: 35vh;
     border-right: none;
     border-bottom: 1px solid var(--border-2);
+  }
+
+  /* Mobile formatting bar: a row at the top of the editor pane (not docked to
+     the bottom, where the iOS keyboard would cover it). The pane becomes a
+     column so the bar takes its own height and CodeMirror fills the rest
+     instead of the pane overflowing by the bar's height. main.js sets the
+     `hidden` attribute for non-markdown files; the inline display:none that
+     applyLayout puts on the pane in 'view' mode still wins over this rule. */
+  #editor-pane {
+    display: flex;
+    flex-direction: column;
+  }
+  #editor-pane .cm-editor {
+    flex: 1 1 auto;
+    min-height: 0;
+    height: auto;
+  }
+  #md-format-bar {
+    display: flex;
+    flex: 0 0 auto;
+    gap: 4px;
+    padding: 4px 8px;
+    border-bottom: 1px solid var(--border-2);
+    background: var(--surface);
+  }
+  #md-format-bar[hidden] {
+    display: none;
+  }
+  #md-format-bar:not([hidden]) {
+    display: flex;
+  }
+  #md-format-bar button {
+    flex: 1 1 0;
+    min-width: 44px;
+    height: 44px;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-1);
+    font: inherit;
+    font-size: 1rem;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  #md-format-bar button:active {
+    background: var(--hover-1);
   }
 }
