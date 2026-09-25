@@ -117,7 +117,8 @@ function applyLayout() {
   // The mobile formatting bar (shown by a max-width:768px rule in style.css)
   // only makes sense for markdown; #editor-pane is also shown for the raw
   // view of CSV/schema-card files. In 'view' mode the whole pane is hidden.
-  mdFormatBarEl.hidden = fileKind !== 'markdown';
+  // Also hidden while there is no editor (no fileId, loading, failed load).
+  mdFormatBarEl.hidden = fileKind !== 'markdown' || !view;
   if (fileKind === 'schema-card') {
     cardPaneEl.style.display = rawViewActive ? 'none' : 'block';
     editorPaneEl.style.display = rawViewActive ? '' : 'none';
@@ -662,6 +663,8 @@ async function loadFile() {
     }),
     parent: document.getElementById('editor-pane'),
   });
+  // Reveal the mobile formatting bar now that an editor exists (idempotent).
+  applyLayout();
 
   if (fileKind === 'schema-card') {
     cardEditor = mountCardForm(cardPaneEl, parsedCard.schema, parsedCard.doc, (doc) => {
@@ -926,9 +929,10 @@ function applyHeading(level) {
   if (!view) return;
   const sel = view.state.selection.main;
   const line = view.state.doc.lineAt(sel.from);
-  const existing = /^#{1,6} /.exec(line.text);
+  // CommonMark ATX heading: up to 3 leading spaces, 1-6 hashes, then spaces or EOL.
+  const existing = /^ {0,3}(#{1,6})(?: +|$)/.exec(line.text);
   const oldLen = existing ? existing[0].length : 0;
-  const newPrefix = existing && oldLen - 1 === level ? '' : '#'.repeat(level) + ' ';
+  const newPrefix = existing && existing[1].length === level ? '' : '#'.repeat(level) + ' ';
   const delta = newPrefix.length - oldLen;
   const remap = (pos) =>
     pos <= line.from + oldLen ? line.from + newPrefix.length : pos + delta;

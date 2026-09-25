@@ -61,7 +61,7 @@ export function tableHoverPlugin(onOpenTable) {
           if (!coords) return this.hide();
           const parentRect = this.parent.getBoundingClientRect();
           this.button.style.left = `${coords.left - parentRect.left}px`;
-          this.button.style.top = `${Math.max(0, coords.top - parentRect.top - BUTTON_OFFSET)}px`;
+          this.button.style.top = `${Math.max(view.dom.offsetTop, coords.top - parentRect.top - BUTTON_OFFSET)}px`;
           this.button.classList.remove('hidden');
         };
         this.onMouseLeave = () => {
